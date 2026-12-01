@@ -712,6 +712,16 @@ LvnResult lvnImplOglCreateSwapchain(const LvnGraphicsContext* graphicsctx, LvnSw
         goto fail_cleanup;
     }
 
+    swapchainData->surface = createInfo->surface;
+    swapchainData->imageCount = createInfo->minImageCount;
+    swapchainData->width = createInfo->width;
+    swapchainData->height = createInfo->height;
+    swapchainData->format = createInfo->surfaceFormat;
+    swapchainData->depthFormat = createInfo->depthFormat;
+    swapchainData->presentMode = createInfo->presentMode;
+    swapchainData->srgb = lvn_isOglFormatSrgb(createInfo->surfaceFormat);
+    swapchainData->hasDepth = createInfo->depthFormat != Lvn_Format_Undefined;
+
     // swapchainData images and framebuffers
     swapchainData->images = (uint32_t*) lvn_calloc(createInfo->minImageCount * sizeof(uint32_t));
     if (!swapchainData->images)
@@ -757,16 +767,6 @@ LvnResult lvnImplOglCreateSwapchain(const LvnGraphicsContext* graphicsctx, LvnSw
             oglBackends->glNamedFramebufferTexture(swapchainData->fboIds[i], attachment, swapchainData->depthImage, 0);
         }
     }
-
-    swapchainData->surface = createInfo->surface;
-    swapchainData->imageCount = createInfo->minImageCount;
-    swapchainData->width = createInfo->width;
-    swapchainData->height = createInfo->height;
-    swapchainData->format = createInfo->surfaceFormat;
-    swapchainData->depthFormat = createInfo->depthFormat;
-    swapchainData->presentMode = createInfo->presentMode;
-    swapchainData->srgb = lvn_isOglFormatSrgb(createInfo->surfaceFormat);
-    swapchainData->hasDepth = createInfo->depthFormat != Lvn_Format_Undefined;
 
     // swapchain images
     swapchainData->pTextureDatas = (LvnOglTextureData*)
@@ -2530,12 +2530,15 @@ void lvnCmdBuffImplOglCmdBindPipeline(void* data)
 
     // cullmode
     if (pipelineData->fixedFuncEnums.rasterizer.cullMode != Lvn_CullFaceMode_Disable)
+    {
         oglBackends->glEnable(GL_CULL_FACE);
+        oglBackends->glCullFace(pipelineData->fixedFuncEnums.cullMode);
+        oglBackends->glFrontFace(pipelineData->fixedFuncEnums.frontFace);
+    }
     else
+    {
         oglBackends->glDisable(GL_CULL_FACE);
-
-    oglBackends->glCullFace(pipelineData->fixedFuncEnums.cullMode);
-    oglBackends->glFrontFace(pipelineData->fixedFuncEnums.frontFace);
+    }
 }
 
 void lvnCmdBuffImplOglCmdBindVertexBuffer(void* data)

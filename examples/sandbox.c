@@ -209,7 +209,7 @@ int main(int argc, char** argv)
     pd.nwh = (void*)nativeWindow;
 
     LvnGraphicsContextCreateInfo graphicsCreateInfo = {0};
-    graphicsCreateInfo.graphicsapi = Lvn_GraphicsApi_Vulkan;
+    graphicsCreateInfo.graphicsapi = Lvn_GraphicsApi_Opengl;
     graphicsCreateInfo.presentationModeFlags = Lvn_PresentationModeFlag_Headless | Lvn_PresentationModeFlag_Surface;
     graphicsCreateInfo.platformData = &pd;
     graphicsCreateInfo.enableGraphicsApiDebugLogging = true;
@@ -320,8 +320,8 @@ int main(int argc, char** argv)
         lvnCreateFramebuffer(graphicsctx, &swapchainFramebuffers[i], &framebufferCreateInfo);
     }
 
-    LvnFile vertfile = lvnLoadFileBin("res/shaders/vert.spv");
-    LvnFile fragfile = lvnLoadFileBin("res/shaders/frag.spv");
+    LvnFile vertfile = lvnLoadFileBin("res/shaders/gl.vert.glsl");
+    LvnFile fragfile = lvnLoadFileBin("res/shaders/gl.frag.glsl");
 
     LvnShaderCreateInfo vertShCreateInfo = {0};
     vertShCreateInfo.pCode = vertfile.data;
@@ -385,8 +385,8 @@ int main(int argc, char** argv)
     pipelineFixedFuncs.depthstencil.depthTestEnable = true;
     pipelineFixedFuncs.depthstencil.depthWriteEnable = true;
     pipelineFixedFuncs.depthstencil.depthOpCompare = Lvn_CompareOp_LessOrEqual;
-    pipelineFixedFuncs.rasterizer.cullMode = Lvn_CullFaceMode_Back;
-    pipelineFixedFuncs.rasterizer.frontFace = Lvn_CullFrontFace_CounterClockwise;
+    // pipelineFixedFuncs.rasterizer.cullMode = Lvn_CullFaceMode_Back;
+    // pipelineFixedFuncs.rasterizer.frontFace = Lvn_CullFrontFace_CounterClockwise;
 
     LvnVertexAttribute attributes[] =
     {
@@ -553,7 +553,7 @@ int main(int argc, char** argv)
         // uniform buffer
         LvnMat4 proj;
         lvn_perspectiveRHZO(proj, lvn_rad(60.0f), aspect, 0.01f, 1000.0f);
-        proj[1][1] *= -1;
+        // proj[1][1] *= -1;
         LvnMat4 view;
         lvn_lookAtRH(view, (LvnVec3){0.0f, 2.0f, 2.0f}, (LvnVec3){0.0f, 0.0f, 0.0f}, (LvnVec3){0.0f, 1.0f, 0.0f});
         LvnMat4 model;
