@@ -103,6 +103,7 @@ static const char* lvn_getLogLevelName(LvnLogLevel level)
         case Lvn_LogLevel_Warn:     { return "warn"; }
         case Lvn_LogLevel_Error:    { return "error"; }
         case Lvn_LogLevel_Fatal:    { return "fatal"; }
+        case LVN_LOGLEVEL_ENUM_MAX: { break; }
     }
 
     return NULL;
@@ -119,6 +120,7 @@ static const char* lvn_getLogLevelColor(LvnLogLevel level)
         case Lvn_LogLevel_Warn:     { return LVN_LOG_COLOR_WARN; }
         case Lvn_LogLevel_Error:    { return LVN_LOG_COLOR_ERROR; }
         case Lvn_LogLevel_Fatal:    { return LVN_LOG_COLOR_FATAL; }
+        case LVN_LOGLEVEL_ENUM_MAX: { break; }
     }
 
     return NULL;
@@ -408,7 +410,7 @@ LvnFile lvnLoadFile(const char* filepath, LvnFileType type)
     size_t filesize = ftell(fileptr);
     fseek(fileptr, 0, SEEK_SET);
 
-    file.data = lvn_calloc(filesize * sizeof(uint8_t));
+    file.data = (uint8_t*) lvn_calloc(filesize * sizeof(uint8_t));
     if (!file.data) { goto fail_cleanup; }
     file.size = filesize;
 
@@ -745,6 +747,7 @@ const char* lvnLogGetANSIcodeColor(LvnLogLevel level)
         case Lvn_LogLevel_Warn: { return LVN_LOG_COLOR_WARN; }
         case Lvn_LogLevel_Error: { return LVN_LOG_COLOR_ERROR; }
         case Lvn_LogLevel_Fatal: { return LVN_LOG_COLOR_FATAL; }
+        case LVN_LOGLEVEL_ENUM_MAX: { break; }
     }
 
     return NULL;
