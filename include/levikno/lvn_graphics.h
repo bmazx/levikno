@@ -191,6 +191,13 @@ typedef enum LvnShaderStageFlagBits
 } LvnShaderStageFlagBits;
 typedef LvnFlags LvnShaderStageFlags;
 
+typedef enum LvnShaderSource
+{
+    Lvn_ShaderSource_Spirv,
+    Lvn_ShaderSource_SrcStr,
+    LVN_SHADERSOURCE_ENUM_MAX = 0x7fffffff,
+} LvnShaderSource;
+
 typedef enum LvnFormat
 {
     Lvn_Format_Undefined = 0,
@@ -492,6 +499,7 @@ struct LvnShaderCreateInfo
     const uint8_t*            pCode;
     size_t                    codeSize;
     LvnShaderStageFlagBits    stage;
+    LvnShaderSource           sourceType;
     const char*               entryPoint;
 };
 

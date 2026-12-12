@@ -121,6 +121,9 @@ struct LvnGraphicsContext
         size_t                                baseCmdBuffByteStreamSize;
     } memory;
 
+    // SPIRV
+    void*                                     implGlslangBackend;
+
     // graphics implementation
     void*                                     implData;
     PFN_lvnGetSurface                         implGetSurface;
@@ -184,6 +187,23 @@ struct LvnGraphicsContext
 
 
 const char* lvn_getShaderStageEnumName(LvnShaderStageFlagBits stage);
+
+
+// SPIRV
+
+typedef struct LvnSPIRVData
+{
+    uint8_t*    data;
+    size_t      size;
+} LvnSPIRVData;
+
+typedef struct LvnSPIRVCompileInfo
+{
+    const char*            shaderSource;
+    LvnShaderStageFlags    stage;
+} LvnSPIRVCompileInfo;
+
+LvnResult lvn_compileShaderGLSLToSPIRV(const LvnGraphicsContext* graphicsctx, const LvnSPIRVCompileInfo* compileInfo, LvnSPIRVData* spirvData);
 
 
 #endif // !HG_LVN_GRAPHICS_INTERNAL_H

@@ -1040,6 +1040,7 @@ static uint32_t lvn_getChannelWidthBytes(LvnFormat format)
         case Lvn_Format_D24_UNORM_S8_UINT: { return 4; }
         case Lvn_Format_D32_FLOAT: { return 4; }
         case Lvn_Format_D32_FLOAT_S8_UINT: { return 8; }
+        case LVN_FORMAT_ENUM_MAX: { break; }
     }
 
     LVN_ASSERT(false, "invalid format enum");
@@ -2640,8 +2641,9 @@ LvnResult lvnImplVkCreateShader(const LvnGraphicsContext* graphicsctx, LvnShader
 
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) graphicsctx->implData;
 
-    LvnResult errResult = Lvn_Result_Failure;
     LvnVkShaderData* shaderData = NULL;
+    LvnSPIRVData spirvData = {0};
+    LvnResult errResult = Lvn_Result_Failure;
 
     shaderData = (LvnVkShaderData*) lvn_calloc(sizeof(LvnVkShaderData));
     if (!shaderData)
@@ -2669,9 +2671,32 @@ LvnResult lvnImplVkCreateShader(const LvnGraphicsContext* graphicsctx, LvnShader
     // shader module
     VkShaderModuleCreateInfo shaderCreateInfo = {
         .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-        .codeSize = createInfo->codeSize,
-        .pCode = (const uint32_t*) createInfo->pCode,
     };
+
+    if (createInfo->sourceType == Lvn_ShaderSource_Spirv)
+    {
+        shaderCreateInfo.codeSize = createInfo->codeSize;
+        shaderCreateInfo.pCode = (const uint32_t*) createInfo->pCode;
+    }
+    else if (createInfo->sourceType == Lvn_ShaderSource_SrcStr)
+    {
+        LvnSPIRVCompileInfo spirvCompileInfo = {
+            .shaderSource = (const char*) createInfo->pCode,
+            .stage = createInfo->stage,
+        };
+
+        LvnResult result = lvn_compileShaderGLSLToSPIRV(graphicsctx, &spirvCompileInfo, &spirvData);
+        if (result != Lvn_Result_Success)
+        {
+            LVN_LOG_ERROR(graphicsctx->coreLogger,
+                          "[vulkan] failed to compile SPIRV shader from source string in shader %p",
+                          shader);
+            goto fail_cleanup;
+        }
+
+        shaderCreateInfo.codeSize = spirvData.size;
+        shaderCreateInfo.pCode = (const uint32_t*) spirvData.data;
+    }
 
     if (vkBackends->vkCreateShaderModule(vkBackends->device, &shaderCreateInfo, NULL, &shaderData->shaderModule) != VK_SUCCESS)
     {
@@ -2685,6 +2710,8 @@ LvnResult lvnImplVkCreateShader(const LvnGraphicsContext* graphicsctx, LvnShader
 
     shader->shaderData = shaderData;
 
+    lvn_free(spirvData.data);
+
     return Lvn_Result_Success;
 
 fail_cleanup:
@@ -2694,6 +2721,7 @@ fail_cleanup:
         lvn_free(shaderData->entryPoint);
         lvn_free(shaderData);
     }
+    lvn_free(spirvData.data);
     return errResult;
 }
 

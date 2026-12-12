@@ -183,8 +183,7 @@ LvnResult lvnEglLoaderInit(LvnOpenglBackends* oglBackends, const LvnPlatformData
         !eglLoader->eglTerminate ||
         !eglLoader->eglGetProcAddress)
     {
-        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
-                      "[egl] failed to load egl function symbols");
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[egl] failed to load egl function symbols");
         goto fail_cleanup;
     }
 

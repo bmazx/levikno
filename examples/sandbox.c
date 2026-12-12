@@ -209,7 +209,7 @@ int main(int argc, char** argv)
     pd.nwh = (void*)nativeWindow;
 
     LvnGraphicsContextCreateInfo graphicsCreateInfo = {0};
-    graphicsCreateInfo.graphicsapi = Lvn_GraphicsApi_Opengl;
+    graphicsCreateInfo.graphicsapi = Lvn_GraphicsApi_Vulkan;
     graphicsCreateInfo.presentationModeFlags = Lvn_PresentationModeFlag_Headless | Lvn_PresentationModeFlag_Surface;
     graphicsCreateInfo.platformData = &pd;
     graphicsCreateInfo.enableGraphicsApiDebugLogging = true;
@@ -320,13 +320,14 @@ int main(int argc, char** argv)
         lvnCreateFramebuffer(graphicsctx, &swapchainFramebuffers[i], &framebufferCreateInfo);
     }
 
-    LvnFile vertfile = lvnLoadFileBin("res/shaders/gl.vert.glsl");
-    LvnFile fragfile = lvnLoadFileBin("res/shaders/gl.frag.glsl");
+    LvnFile vertfile = lvnLoadFileSrc("res/shaders/vk.vert.glsl");
+    LvnFile fragfile = lvnLoadFileSrc("res/shaders/vk.frag.glsl");
 
     LvnShaderCreateInfo vertShCreateInfo = {0};
     vertShCreateInfo.pCode = vertfile.data;
     vertShCreateInfo.codeSize = vertfile.size;
     vertShCreateInfo.stage = Lvn_ShaderStageFlag_Vertex;
+    vertShCreateInfo.sourceType = Lvn_ShaderSource_SrcStr;
     vertShCreateInfo.entryPoint = "main";
 
     LvnShader* vertShader;
@@ -336,6 +337,7 @@ int main(int argc, char** argv)
     fragShCreateInfo.pCode = fragfile.data;
     fragShCreateInfo.codeSize = fragfile.size;
     fragShCreateInfo.stage = Lvn_ShaderStageFlag_Fragment;
+    fragShCreateInfo.sourceType = Lvn_ShaderSource_SrcStr;
     fragShCreateInfo.entryPoint = "main";
 
     LvnShader* fragShader;
@@ -553,7 +555,7 @@ int main(int argc, char** argv)
         // uniform buffer
         LvnMat4 proj;
         lvn_perspectiveRHZO(proj, lvn_rad(60.0f), aspect, 0.01f, 1000.0f);
-        // proj[1][1] *= -1;
+        proj[1][1] *= -1;
         LvnMat4 view;
         lvn_lookAtRH(view, (LvnVec3){0.0f, 2.0f, 2.0f}, (LvnVec3){0.0f, 0.0f, 0.0f}, (LvnVec3){0.0f, 1.0f, 0.0f});
         LvnMat4 model;

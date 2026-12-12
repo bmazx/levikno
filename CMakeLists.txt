@@ -134,7 +134,6 @@ if (LVN_BUILD_VULKAN)
     if (Vulkan_FOUND)
         message("Vulkan SDK found, including vulkan support")
         add_definitions(-DLVN_INCLUDE_VULKAN)
-
         list(APPEND LVN_GRAPHICS_SRC
             src/api/lvn_impl_vk.c
             src/api/lvn_impl_vk.h
