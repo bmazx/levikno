@@ -94,6 +94,38 @@ LvnResult lvn_glslangLoadLibrary(LvnGraphicsContext* graphicsctx)
 
     graphicsctx->implGlslangBackend = glslangBackend;
 
+#ifdef LVN_GLSLANG_STATIC_LINKING
+    glslangBackend->glslang_initialize_process = glslang_initialize_process;
+    glslangBackend->glslang_finalize_process = glslang_finalize_process;
+    glslangBackend->glslang_shader_create = glslang_shader_create;
+    glslangBackend->glslang_shader_delete = glslang_shader_delete;
+    glslangBackend->glslang_shader_set_preamble = glslang_shader_set_preamble;
+    glslangBackend->glslang_shader_shift_binding = glslang_shader_shift_binding;
+    glslangBackend->glslang_shader_shift_binding_for_set = glslang_shader_shift_binding_for_set;
+    glslangBackend->glslang_shader_set_options = glslang_shader_set_options;
+    glslangBackend->glslang_shader_set_glsl_version = glslang_shader_set_glsl_version;
+    glslangBackend->glslang_shader_preprocess = glslang_shader_preprocess;
+    glslangBackend->glslang_shader_parse = glslang_shader_parse;
+    glslangBackend->glslang_shader_get_preprocessed_code = glslang_shader_get_preprocessed_code;
+    glslangBackend->glslang_shader_get_info_log = glslang_shader_get_info_log;
+    glslangBackend->glslang_shader_get_info_debug_log = glslang_shader_get_info_debug_log;
+    glslangBackend->glslang_program_create = glslang_program_create;
+    glslangBackend->glslang_program_delete = glslang_program_delete;
+    glslangBackend->glslang_program_add_shader = glslang_program_add_shader;
+    glslangBackend->glslang_program_link = glslang_program_link;
+    glslangBackend->glslang_program_add_source_text = glslang_program_add_source_text;
+    glslangBackend->glslang_program_set_source_file = glslang_program_set_source_file;
+    glslangBackend->glslang_program_map_io = glslang_program_map_io;
+    glslangBackend->glslang_program_SPIRV_generate = glslang_program_SPIRV_generate;
+    glslangBackend->glslang_program_SPIRV_generate_with_options = glslang_program_SPIRV_generate_with_options;
+    glslangBackend->glslang_program_SPIRV_get_size = glslang_program_SPIRV_get_size;
+    glslangBackend->glslang_program_SPIRV_get = glslang_program_SPIRV_get;
+    glslangBackend->glslang_program_SPIRV_get_ptr = glslang_program_SPIRV_get_ptr;
+    glslangBackend->glslang_program_SPIRV_get_messages = glslang_program_SPIRV_get_messages;
+    glslangBackend->glslang_program_get_info_log = glslang_program_get_info_log;
+    glslangBackend->glslang_program_get_info_debug_log = glslang_program_get_info_debug_log;
+    (void)s_LvnGlslangLibNames; // avoids warning for unuesed variable
+#else
     // load glslang library
     for (uint32_t i = 0; i < LVN_ARRAY_LEN(s_LvnGlslangLibNames); i++)
     {
@@ -201,6 +233,7 @@ LvnResult lvn_glslangLoadLibrary(LvnGraphicsContext* graphicsctx)
         LVN_LOG_ERROR(graphicsctx->coreLogger, "[glslang] failed to load glslang function symbols");
         goto fail_cleanup;
     }
+#endif // LVN_GLSLANG_STATIC_LINKING
 
     glslangBackend->glslang_initialize_process();
 

@@ -19,6 +19,8 @@ option(LVN_BUILD_VULKAN "Build support for vulkan" ON)
 option(LVN_BUILD_GLSLANG "Build support for glslang" ON)
 option(LVN_BUILD_MINIAUDIO "Build support for miniaudio" ON)
 
+option(LVN_STATIC_LINK_GLSLANG "Statically link glslang library" OFF)
+
 set(LVN_LIB_TYPE "${LVN_LIB_TYPE}" CACHE STRING
     "Library type override for levikno (SHARED, STATIC, OBJECT, or empty to follow BUILD_SHARED_LIBS)")
 
@@ -100,6 +102,8 @@ set(LVN_GRAPHICS_SRC
     src/external/stb_image.h
 )
 
+set(LVN_GRAPHICS_LIBS)
+
 # opengl
 if (LVN_BUILD_OPENGL)
     find_package(OpenGL)
@@ -157,8 +161,17 @@ if (LVN_BUILD_GLSLANG)
             src/api/lvn_impl_glslang.c
             src/api/lvn_impl_glslang.h
         )
+        if (LVN_STATIC_LINK_GLSLANG)
+            message("glslang static linking enabled, glslang will be statically linked to the graphics library")
+            add_definitions(-DLVN_GLSLANG_STATIC_LINKING)
+            list(APPEND LVN_GRAPHICS_LIBS
+                glslang::glslang
+                glslang::SPIRV
+            )
+        endif()
     else()
-        message("cannot find glslang, skipping glslang support")
+        # NOTE: add compiling from source
+        add_definitions(-DLVN_GLSLANG_STATIC_LINKING)
     endif()
 endif()
 
@@ -179,6 +192,11 @@ target_compile_definitions(lvngraphics PRIVATE
     $<$<CONFIG:Release>:LVN_CONFIG_RELEASE>
 )
 
+# statically linked libraries
+target_link_libraries(lvngraphics
+    PRIVATE
+        ${LVN_GRAPHICS_LIBS}
+)
 
 # audio
 if(LVN_BUILD_MINIAUDIO)
