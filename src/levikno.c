@@ -410,12 +410,14 @@ LvnFile lvnLoadFile(const char* filepath, LvnFileType type)
     size_t filesize = ftell(fileptr);
     fseek(fileptr, 0, SEEK_SET);
 
-    file.data = (uint8_t*) lvn_calloc(filesize * sizeof(uint8_t));
+    file.data = (uint8_t*) lvn_calloc(filesize + 1);
     if (!file.data) { goto fail_cleanup; }
     file.size = filesize;
 
     fread(file.data, sizeof(uint8_t), filesize, fileptr);
     fclose(fileptr);
+
+    file.data[filesize] = '\0';
     return file;
 
 fail_cleanup:

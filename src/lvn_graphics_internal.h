@@ -190,7 +190,6 @@ const char* lvn_getShaderStageEnumName(LvnShaderStageFlagBits stage);
 
 
 // SPIRV
-
 typedef struct LvnSPIRVData
 {
     uint8_t*    data;

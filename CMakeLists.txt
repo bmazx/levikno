@@ -141,21 +141,24 @@ if (LVN_BUILD_VULKAN)
             src/external/vk_mem_alloc.cpp
             src/external/vk_mem_alloc.h
         )
-
-        # find glslang
-        find_package(glslang CONFIG)
-
-        if (LVN_BUILD_GLSLANG)
-            if (TARGET glslang::glslang AND TARGET glslang::SPIRV)
-                message("glslang and SPIRV found, including glslang support")
-                add_definitions(-DLVN_INCLUDE_GLSLANG)
-            else()
-                message("cannot find glslang, skipping glslang support")
-            endif()
-        endif()
-
     else()
         message("cannot find Vulkan SDK, skipping vulkan support")
+    endif()
+endif()
+
+# glslang
+if (LVN_BUILD_GLSLANG)
+    find_package(glslang CONFIG)
+
+    if (TARGET glslang::glslang AND TARGET glslang::SPIRV)
+        message("glslang and SPIRV found, including glslang support")
+        add_definitions(-DLVN_INCLUDE_GLSLANG)
+        list(APPEND LVN_GRAPHICS_SRC
+            src/api/lvn_impl_glslang.c
+            src/api/lvn_impl_glslang.h
+        )
+    else()
+        message("cannot find glslang, skipping glslang support")
     endif()
 endif()
 

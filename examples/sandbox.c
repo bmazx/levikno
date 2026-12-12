@@ -560,9 +560,9 @@ int main(int argc, char** argv)
         lvn_lookAtRH(view, (LvnVec3){0.0f, 2.0f, 2.0f}, (LvnVec3){0.0f, 0.0f, 0.0f}, (LvnVec3){0.0f, 1.0f, 0.0f});
         LvnMat4 model;
         lvn_mat4_identity(model);
-        // lvn_translate(model, (LvnVec3){1.0f * sin(currTime), 0.0f, 0.0f});
+        lvn_translate(model, (LvnVec3){1.0f * sin(currTime), 0.0f, 0.0f});
         lvn_rotate(model, lvn_rad((float)currTime * 20), (LvnVec3){0.0f, 1.0f, 0.0f});
-        // lvn_scale(model, (LvnVec3){1.0f * sin(currTime * 2.0f), 1.0f, 1.0f});
+        lvn_scale(model, (LvnVec3){1.0f * sin(currTime * 2.0f), 1.0f, 1.0f});
 
         LvnMat4 camera;
         LvnMat4* mpv[] = { &proj, &view, &model };
