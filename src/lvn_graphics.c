@@ -10,6 +10,7 @@
 #endif
 
 #ifdef LVN_INCLUDE_GLSLANG
+    #include <glslang/Include/glslang_c_interface.h>
     #include "lvn_impl_glslang.h"
 #endif
 
@@ -163,7 +164,7 @@ LvnResult lvnCreateGraphicsContext(struct LvnContext* ctx, LvnGraphicsContext** 
 
     // glslang
 #ifdef LVN_INCLUDE_GLSLANG
-    lvn_glslangLoadLibrary(gctxPtr);
+    glslang_initialize_process();
 #endif
 
     if (!gctxPtr->implGetSurface ||
@@ -268,7 +269,7 @@ void lvnDestroyGraphicsContext(LvnGraphicsContext* graphicsctx)
 
     // glslang
 #ifdef LVN_INCLUDE_GLSLANG
-    lvn_glslangUnloadLibrary(graphicsctx);
+    glslang_finalize_process();
 #endif
 
     LVN_LOG_TRACE(graphicsctx->coreLogger, "graphics context terminated: (%p)", graphicsctx);

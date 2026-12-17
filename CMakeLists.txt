@@ -19,8 +19,6 @@ option(LVN_BUILD_VULKAN "Build support for vulkan" ON)
 option(LVN_BUILD_GLSLANG "Build support for glslang" ON)
 option(LVN_BUILD_MINIAUDIO "Build support for miniaudio" ON)
 
-option(LVN_STATIC_LINK_GLSLANG "Statically link glslang library" OFF)
-
 set(LVN_LIB_TYPE "${LVN_LIB_TYPE}" CACHE STRING
     "Library type override for levikno (SHARED, STATIC, OBJECT, or empty to follow BUILD_SHARED_LIBS)")
 
@@ -102,8 +100,6 @@ set(LVN_GRAPHICS_SRC
     src/external/stb_image.h
 )
 
-set(LVN_GRAPHICS_LIBS)
-
 # opengl
 if (LVN_BUILD_OPENGL)
     find_package(OpenGL)
@@ -152,27 +148,20 @@ endif()
 
 # glslang
 if (LVN_BUILD_GLSLANG)
-    find_package(glslang CONFIG)
+    add_definitions(-DLVN_INCLUDE_GLSLANG)
 
-    if (TARGET glslang::glslang AND TARGET glslang::SPIRV)
-        message("glslang and SPIRV found, including glslang support")
-        add_definitions(-DLVN_INCLUDE_GLSLANG)
-        list(APPEND LVN_GRAPHICS_SRC
-            src/api/lvn_impl_glslang.c
-            src/api/lvn_impl_glslang.h
-        )
-        if (LVN_STATIC_LINK_GLSLANG)
-            message("glslang static linking enabled, glslang will be statically linked to the graphics library")
-            add_definitions(-DLVN_GLSLANG_STATIC_LINKING)
-            list(APPEND LVN_GRAPHICS_LIBS
-                glslang::glslang
-                glslang::SPIRV
-            )
-        endif()
-    else()
-        # NOTE: add compiling from source
-        add_definitions(-DLVN_GLSLANG_STATIC_LINKING)
-    endif()
+    set(GLSLANG_TESTS_DEFAULT OFF CACHE BOOL "")
+    set(GLSLANG_ENABLE_INSTALL_DEFAULT OFF CACHE BOOL "")
+    set(ENABLE_OPT OFF CACHE BOOL "")
+    set(ENABLE_HLSL OFF CACHE BOOL "")
+    set(LIB_TYPE "OBJECT" CACHE STRING "" FORCE)
+    add_subdirectory(src/external/glslang)
+
+    list(APPEND LVN_GRAPHICS_SRC
+        $<TARGET_OBJECTS:glslang>
+        src/api/lvn_impl_glslang.c
+        src/api/lvn_impl_glslang.h
+    )
 endif()
 
 add_library(lvngraphics ${LVN_LIB_TYPE} ${LVN_GRAPHICS_SRC})
@@ -184,18 +173,13 @@ target_include_directories(lvngraphics
         src
         src/external
         src/external/vulkan/include
+        src/external/glslang
 )
 
 # build definitions
 target_compile_definitions(lvngraphics PRIVATE
     $<$<CONFIG:Debug>:LVN_CONFIG_DEBUG>
     $<$<CONFIG:Release>:LVN_CONFIG_RELEASE>
-)
-
-# statically linked libraries
-target_link_libraries(lvngraphics
-    PRIVATE
-        ${LVN_GRAPHICS_LIBS}
 )
 
 # audio
