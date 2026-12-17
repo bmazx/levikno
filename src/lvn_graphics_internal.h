@@ -121,9 +121,6 @@ struct LvnGraphicsContext
         size_t                                baseCmdBuffByteStreamSize;
     } memory;
 
-    // SPIRV
-    void*                                     implGlslangBackend;
-
     // graphics implementation
     void*                                     implData;
     PFN_lvnGetSurface                         implGetSurface;
