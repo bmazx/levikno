@@ -57,7 +57,7 @@ if (LVN_BUILD_WAYLAND)
         xkbcommon>=0.5.0)
 
     if (Wayland_FOUND)
-        message("wayland found, including wayland support")
+        message(STATUS "wayland found, including wayland support")
         add_definitions(-DLVN_INCLUDE_WAYLAND)
     endif()
 endif()
@@ -67,7 +67,7 @@ if (LVN_BUILD_X11)
     find_package(X11)
 
     if (X11_FOUND)
-        message("X11 found, including X11 support")
+        message(STATUS "X11 found, including X11 support")
         add_definitions(-DLVN_INCLUDE_X11)
     endif()
 endif()
@@ -105,7 +105,7 @@ if (LVN_BUILD_OPENGL)
     find_package(OpenGL)
 
     if (OpenGL_FOUND)
-        message("OpenGL found, including OpenGL support")
+        message(STATUS "OpenGL found, including OpenGL support")
         add_definitions(-DLVN_INCLUDE_OPENGL)
 
         list(APPEND LVN_GRAPHICS_SRC
@@ -115,7 +115,7 @@ if (LVN_BUILD_OPENGL)
         )
 
         if (OpenGL_EGL_FOUND)
-            message("EGL found, including EGL support")
+            message(STATUS "EGL found, including EGL support")
             add_definitions(-DLVN_INCLUDE_EGL)
 
             list(APPEND LVN_GRAPHICS_SRC
@@ -128,22 +128,15 @@ endif()
 
 # vulkanSDK
 if (LVN_BUILD_VULKAN)
-    set(MIN_VULKAN_VERSION 1.3)
-    find_package(Vulkan ${MIN_VULKAN_VERSION})
-
-    if (Vulkan_FOUND)
-        message("Vulkan SDK found, including vulkan support")
-        add_definitions(-DLVN_INCLUDE_VULKAN)
-        list(APPEND LVN_GRAPHICS_SRC
-            src/api/lvn_impl_vk.c
-            src/api/lvn_impl_vk.h
-            src/api/lvn_impl_vk_backends.h
-            src/external/vk_mem_alloc.cpp
-            src/external/vk_mem_alloc.h
-        )
-    else()
-        message("cannot find Vulkan SDK, skipping vulkan support")
-    endif()
+    message(STATUS "including vulkan build support")
+    add_definitions(-DLVN_INCLUDE_VULKAN)
+    list(APPEND LVN_GRAPHICS_SRC
+        src/api/lvn_impl_vk.c
+        src/api/lvn_impl_vk.h
+        src/api/lvn_impl_vk_backends.h
+        src/external/vk_mem_alloc.cpp
+        src/external/vk_mem_alloc.h
+    )
 endif()
 
 # glslang
@@ -152,6 +145,7 @@ if (LVN_BUILD_GLSLANG)
 
     set(GLSLANG_TESTS_DEFAULT OFF CACHE BOOL "")
     set(GLSLANG_ENABLE_INSTALL_DEFAULT OFF CACHE BOOL "")
+    set(ENABLE_GLSLANG_BINARIES OFF CACHE BOOL "")
     set(ENABLE_OPT OFF CACHE BOOL "")
     set(ENABLE_HLSL OFF CACHE BOOL "")
     set(LIB_TYPE "OBJECT" CACHE STRING "" FORCE)
@@ -185,7 +179,7 @@ target_compile_definitions(lvngraphics PRIVATE
 # audio
 if(LVN_BUILD_MINIAUDIO)
     add_definitions(-DLVN_INCLUDE_MINIAUDIO)
-    message("including miniaudio support")
+    message(STATUS "including miniaudio support")
 endif()
 
 set(LVN_AUDIO_SRC

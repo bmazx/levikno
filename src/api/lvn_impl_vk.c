@@ -1665,7 +1665,7 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     }
 
     // create debug messegenger if debug logging enabled
-    if (vkBackends->enableValidationLayers)
+    if (vkBackends->enableValidationLayers && layerSupport)
     {
         vkBackends->vkCreateDebugUtilsMessengerEXT = (PFN_vkCreateDebugUtilsMessengerEXT)
             vkBackends->vkGetInstanceProcAddr(vkBackends->instance, "vkCreateDebugUtilsMessengerEXT");
