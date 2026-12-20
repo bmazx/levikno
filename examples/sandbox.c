@@ -209,10 +209,11 @@ int main(int argc, char** argv)
     pd.nwh = (void*)nativeWindow;
 
     LvnGraphicsContextCreateInfo graphicsCreateInfo = {0};
-    graphicsCreateInfo.graphicsapi = Lvn_GraphicsApi_Vulkan;
+    graphicsCreateInfo.graphicsapi = Lvn_GraphicsApi_Opengl;
     graphicsCreateInfo.presentationModeFlags = Lvn_PresentationModeFlag_Headless | Lvn_PresentationModeFlag_Surface;
     graphicsCreateInfo.platformData = &pd;
     graphicsCreateInfo.enableGraphicsApiDebugLogging = true;
+    graphicsCreateInfo.memory.baseCmdBuffByteStreamSize = 16e+3;
 
     LvnGraphicsContext* graphicsctx;
     lvnCreateGraphicsContext(ctx, &graphicsctx, &graphicsCreateInfo);
@@ -320,8 +321,8 @@ int main(int argc, char** argv)
         lvnCreateFramebuffer(graphicsctx, &swapchainFramebuffers[i], &framebufferCreateInfo);
     }
 
-    LvnFile vertfile = lvnLoadFileSrc("res/shaders/vk.vert.glsl");
-    LvnFile fragfile = lvnLoadFileSrc("res/shaders/vk.frag.glsl");
+    LvnFile vertfile = lvnLoadFileSrc("res/shaders/gl.vert.glsl");
+    LvnFile fragfile = lvnLoadFileSrc("res/shaders/gl.frag.glsl");
 
     LvnShaderCreateInfo vertShCreateInfo = {0};
     vertShCreateInfo.pCode = vertfile.data;
@@ -555,7 +556,7 @@ int main(int argc, char** argv)
         // uniform buffer
         LvnMat4 proj;
         lvn_perspectiveRHZO(proj, lvn_rad(60.0f), aspect, 0.01f, 1000.0f);
-        proj[1][1] *= -1;
+        //proj[1][1] *= -1;
         LvnMat4 view;
         lvn_lookAtRH(view, (LvnVec3){0.0f, 2.0f, 2.0f}, (LvnVec3){0.0f, 0.0f, 0.0f}, (LvnVec3){0.0f, 1.0f, 0.0f});
         LvnMat4 model;

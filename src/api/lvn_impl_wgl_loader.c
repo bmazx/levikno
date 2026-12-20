@@ -7,7 +7,7 @@ static const char* s_WingdiLibName = "gdi32.dll";
 static void* lvn_loadWglFuncAddress(const LvnWglLoader* wglLoader, void* handle, const char* name);
 static LRESULT CALLBACK lvn_wglTempWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 static LvnResult lvn_wglCreateTempWindow(LvnWglLoader* wglLoader, HINSTANCE instance);
-
+static LvnResult lvn_wglCreateSurface(const LvnGraphicsContext* graphicsctx, const LvnWglLoader* wglLoader, LvnWglSurfaceData* surfaceData, void* nwh, HGLRC sharedContext);
 
 static void* lvn_loadWglFuncAddress(const LvnWglLoader* wglLoader, void* handle, const char* name)
 {
@@ -57,14 +57,102 @@ static LvnResult lvn_wglCreateTempWindow(LvnWglLoader* wglLoader, HINSTANCE inst
     if (!hdc)
         goto fail_cleanup;
 
-    wglLoader->temp.window = hwnd;
-    wglLoader->temp.dc = hdc;
+    wglLoader->dummy.hwnd = hwnd;
+    wglLoader->dummy.dc = hdc;
 
     return Lvn_Result_Success;
 
 fail_cleanup:
     if (hdc && hwnd) { ReleaseDC(hwnd, hdc); }
     if (hwnd) { DestroyWindow(hwnd); }
+    return errResult;
+}
+
+static LvnResult lvn_wglCreateSurface(const LvnGraphicsContext* graphicsctx, const LvnWglLoader* wglLoader, LvnWglSurfaceData* surfaceData, void* nwh, HGLRC sharedContext)
+{
+    LVN_ASSERT(graphicsctx && wglLoader && surfaceData && nwh, "graphicsctx, wglLoader, surfaceData, and nwh cannot be null");
+
+    LvnResult errResult = Lvn_Result_Failure;
+
+    surfaceData->hwnd = (HWND) nwh;
+
+    surfaceData->dc = GetDC(surfaceData->hwnd);
+    if (!surfaceData->dc)
+    {
+        LVN_LOG_ERROR(graphicsctx->coreLogger,
+                      "[wgl] failed to get hdc from hwnd native window handle");
+        goto fail_cleanup;
+    }
+
+    // pixel format
+    const int pixelFormatAttribs[] =
+    {
+        WGL_DRAW_TO_WINDOW_ARB, TRUE,
+        WGL_SUPPORT_OPENGL_ARB, TRUE,
+        WGL_DOUBLE_BUFFER_ARB, TRUE,
+        WGL_PIXEL_TYPE_ARB, WGL_TYPE_RGBA_ARB,
+        WGL_COLOR_BITS_ARB, 32,
+        WGL_DEPTH_BITS_ARB, 24,
+        WGL_STENCIL_BITS_ARB, 8,
+        WGL_SAMPLE_BUFFERS_ARB, 1,
+        WGL_SAMPLES_ARB, 4,
+        0
+    };
+
+    int pixelFormat = 0;
+    UINT numFormats = 0;
+
+    BOOL result = wglLoader->wglChoosePixelFormatARB(surfaceData->dc, pixelFormatAttribs, NULL, 1, &pixelFormat, &numFormats);
+    if (!result || numFormats == 0 || !pixelFormat)
+    {
+        LVN_LOG_ERROR(graphicsctx->coreLogger,
+                      "[wgl] failed to choose pixel format");
+        goto fail_cleanup;
+    }
+
+    PIXELFORMATDESCRIPTOR pfd = {0};
+    if (!wglLoader->DescribePixelFormat(surfaceData->dc, pixelFormat, sizeof(PIXELFORMATDESCRIPTOR), &pfd))
+    {
+        LVN_LOG_ERROR(graphicsctx->coreLogger,
+                      "[wgl] failed to describe pixel format");
+        goto fail_cleanup;
+    }
+
+    if (!wglLoader->SetPixelFormat(surfaceData->dc, pixelFormat, &pfd))
+    {
+        LVN_LOG_ERROR(graphicsctx->coreLogger,
+                      "[wgl] failed to set pixel format");
+        goto fail_cleanup;
+    }
+
+    // create context attribs
+    const int contextAttribs[] =
+    {
+        WGL_CONTEXT_MAJOR_VERSION_ARB, 4,
+        WGL_CONTEXT_MINOR_VERSION_ARB, 3,
+        WGL_CONTEXT_PROFILE_MASK_ARB,
+        WGL_CONTEXT_CORE_PROFILE_BIT_ARB,
+        WGL_CONTEXT_FLAGS_ARB,
+        WGL_CONTEXT_FORWARD_COMPATIBLE_BIT_ARB,
+        0
+    };
+
+    surfaceData->context = wglLoader->wglCreateContextAttribsARB(surfaceData->dc, sharedContext, contextAttribs);
+
+    if (!surfaceData->context)
+    {
+        LVN_LOG_ERROR(graphicsctx->coreLogger,
+                      "[wgl] failed to create context");
+        goto fail_cleanup;
+    }
+
+    return Lvn_Result_Success;
+
+fail_cleanup:
+    if (surfaceData->context)
+        wglLoader->wglDeleteContext(surfaceData->context);
+    if (surfaceData->dc)
+        ReleaseDC(surfaceData->hwnd, surfaceData->dc);
     return errResult;
 }
 
@@ -84,8 +172,7 @@ LvnResult lvnWglLoaderInit(LvnOpenglBackends* oglBackends, const LvnPlatformData
 
     if (!wglLoader)
     {
-        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
-            "[wgl] failed to allocate memory for LvnWglLoader");
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[wgl] failed to allocate memory for LvnWglLoader");
         errResult = Lvn_Result_OutOfMemory;
         goto fail_cleanup;
     }
@@ -123,13 +210,101 @@ LvnResult lvnWglLoaderInit(LvnOpenglBackends* oglBackends, const LvnPlatformData
     // load gdi function symbols
     wglLoader->ChoosePixelFormat = (PFN_ChoosePixelFormat)
         lvn_platformGetModuleSymbol(wglLoader->wingdiHandle, "ChoosePixelFormat");
+    wglLoader->DescribePixelFormat = (PFN_DescribePixelFormat)
+        lvn_platformGetModuleSymbol(wglLoader->wingdiHandle, "DescribePixelFormat");
     wglLoader->SetPixelFormat = (PFN_SetPixelFormat)
         lvn_platformGetModuleSymbol(wglLoader->wingdiHandle, "SetPixelFormat");
+    wglLoader->SwapBuffers = (PFN_SwapBuffers)
+        lvn_platformGetModuleSymbol(wglLoader->wingdiHandle, "SwapBuffers");
 
     if (!wglLoader->ChoosePixelFormat ||
-        !wglLoader->SetPixelFormat)
+        !wglLoader->DescribePixelFormat ||
+        !wglLoader->SetPixelFormat ||
+        !wglLoader->SwapBuffers)
     {
         LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[wgl] failed to load gdi function symbols");
+        goto fail_cleanup;
+    }
+
+    // create temp context
+    HINSTANCE instance = GetModuleHandleA(NULL);
+
+    LvnResult result = lvn_wglCreateTempWindow(wglLoader, instance);
+    if (result != Lvn_Result_Success)
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[wgl] failed to create temp window");
+        errResult = result;
+        goto fail_cleanup;
+    }
+
+    // set temp pixel format
+    PIXELFORMATDESCRIPTOR pfd = {
+        .nSize = sizeof(PIXELFORMATDESCRIPTOR),
+        .nVersion = 1,
+        .dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER,
+        .iPixelType = PFD_TYPE_RGBA,
+        .cColorBits = 32,
+        .cDepthBits = 24,
+        .cStencilBits = 8,
+        .iLayerType = PFD_MAIN_PLANE,
+    };
+
+    int pixelFormat = wglLoader->ChoosePixelFormat(wglLoader->dummy.dc, &pfd);
+
+    if (!pixelFormat)
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[wgl] failed to choose temp pixel format");
+        goto fail_cleanup;
+    }
+
+    if (!wglLoader->SetPixelFormat(wglLoader->dummy.dc, pixelFormat, &pfd))
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[wgl] failed to set temp pixel format");
+        goto fail_cleanup;
+    }
+
+    // create temp context
+    wglLoader->dummy.context = wglLoader->wglCreateContext(wglLoader->dummy.dc);
+    if (!wglLoader->dummy.context)
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[wgl] failed to create temp context");
+        goto fail_cleanup;
+    }
+
+    if (!wglLoader->wglMakeCurrent(wglLoader->dummy.dc, wglLoader->dummy.context))
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[wgl] failed to make temp context current");
+        goto fail_cleanup;
+    }
+
+    // load wgl extension functions
+    wglLoader->wglCreateContextAttribsARB = (PFN_wglCreateContextAttribsARB)
+        lvn_loadWglFuncAddress(wglLoader, oglBackends->handle, "wglCreateContextAttribsARB");
+    wglLoader->wglChoosePixelFormatARB = (PFN_wglChoosePixelFormatARB)
+        lvn_loadWglFuncAddress(wglLoader, oglBackends->handle, "wglChoosePixelFormatARB");
+    // optional
+    wglLoader->wglSwapIntervalEXT = (PFN_wglSwapIntervalEXT)
+        lvn_loadWglFuncAddress(wglLoader, oglBackends->handle, "wglSwapIntervalEXT");
+
+    if (!wglLoader->wglCreateContextAttribsARB ||
+        !wglLoader->wglChoosePixelFormatARB)
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[wgl] failed to load wgl extension function symbols");
+        goto fail_cleanup;
+    }
+
+    // create native context
+    result = lvn_wglCreateSurface(oglBackends->graphicsctx, wglLoader, &wglLoader->defaultSurface, platformData->nwh, NULL);
+    if (result != Lvn_Result_Success)
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[wgl] failed to create wgl surface data");
+        errResult = result;
+        goto fail_cleanup;
+    }
+
+    if (!wglLoader->wglMakeCurrent(wglLoader->defaultSurface.dc, wglLoader->defaultSurface.context))
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[wgl] failed to make default context current");
         goto fail_cleanup;
     }
 
@@ -303,156 +478,6 @@ LvnResult lvnWglLoaderInit(LvnOpenglBackends* oglBackends, const LvnPlatformData
     oglBackends->glFrontFace = (PFNGLFRONTFACEPROC)
         lvn_loadWglFuncAddress(wglLoader, oglBackends->handle, "glFrontFace");
 
-    // create temp context
-    HINSTANCE instance = GetModuleHandleA(NULL);
-
-    if (!lvn_wglCreateTempWindow(wglLoader, instance))
-    {
-        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
-                      "[wgl] failed to create temp window");
-        goto fail_cleanup;
-    }
-
-    // set temp pixel format
-    PIXELFORMATDESCRIPTOR pfd = {
-        .nSize = sizeof(PIXELFORMATDESCRIPTOR),
-        .nVersion = 1,
-        .dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER,
-        .iPixelType = PFD_TYPE_RGBA,
-        .cColorBits = 32,
-        .cDepthBits = 24,
-        .cStencilBits = 8,
-        .iLayerType = PFD_MAIN_PLANE,
-    };
-
-    int pixelFormat = wglLoader->ChoosePixelFormat(wglLoader->temp.dc, &pfd);
-
-    if (!pixelFormat)
-    {
-        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
-                      "[wgl] failed to choose temp pixel format");
-        goto fail_cleanup;
-    }
-
-    if (!wglLoader->SetPixelFormat(wglLoader->temp.dc, pixelFormat, &pfd))
-    {
-        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
-                      "[wgl] failed to set temp pixel format");
-        goto fail_cleanup;
-    }
-
-    // create temp context
-    wglLoader->temp.context = wglLoader->wglCreateContext(wglLoader->temp.dc);
-    if (!wglLoader->temp.context)
-    {
-        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
-            "[wgl] failed to create temp context");
-        goto fail_cleanup;
-    }
-
-    if (!wglLoader->wglMakeCurrent(wglLoader->temp.dc, wglLoader->temp.context))
-    {
-        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
-            "[wgl] failed to make temp context current");
-        goto fail_cleanup;
-    }
-
-    // load wgl extension functions
-    wglLoader->wglCreateContextAttribsARB = (PFN_wglCreateContextAttribsARB)
-        lvn_loadWglFuncAddress(wglLoader, oglBackends->handle, "wglCreateContextAttribsARB");
-    wglLoader->wglChoosePixelFormatARB = (PFN_wglChoosePixelFormatARB)
-        lvn_loadWglFuncAddress(wglLoader, oglBackends->handle, "wglChoosePixelFormatARB");
-    // optional
-    wglLoader->wglSwapIntervalEXT = (PFN_wglSwapIntervalEXT)
-        lvn_loadWglFuncAddress(wglLoader, oglBackends->handle, "wglSwapIntervalEXT");
-
-    if (!wglLoader->wglCreateContextAttribsARB ||
-        !wglLoader->wglChoosePixelFormatARB)
-    {
-        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[wgl] failed to load wgl extension function symbols");
-        goto fail_cleanup;
-    }
-
-    // create native context
-    wglLoader->hwnd = (HWND) platformData->nwh;
-    wglLoader->dc = GetDC(wglLoader->hwnd);
-
-    if (!wglLoader->dc)
-    {
-        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
-                      "[wgl] failed to get hdc from hwnd native window handle");
-        goto fail_cleanup;
-    }
-
-    // pixel format
-    const int pixelFormatAttribs[] =
-    {
-        WGL_DRAW_TO_WINDOW_ARB, TRUE,
-        WGL_SUPPORT_OPENGL_ARB, TRUE,
-        WGL_DOUBLE_BUFFER_ARB, TRUE,
-        WGL_PIXEL_TYPE_ARB, WGL_TYPE_RGBA_ARB,
-        WGL_COLOR_BITS_ARB, 32,
-        WGL_DEPTH_BITS_ARB, 24,
-        WGL_STENCIL_BITS_ARB, 8,
-        WGL_SAMPLE_BUFFERS_ARB, 1,
-        WGL_SAMPLES_ARB, 4,
-        0
-    };
-
-    pixelFormat = 0;
-    UINT numFormats = 0;
-
-    BOOL result = wglLoader->wglChoosePixelFormatARB(wglLoader->dc, pixelFormatAttribs, NULL, 1, &pixelFormat, &numFormats);
-    if (!result || numFormats == 0 || !pixelFormat)
-    {
-        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
-            "[wgl] failed to choose pixel format");
-        goto fail_cleanup;
-    }
-
-    memset(&pfd, 0, sizeof(PIXELFORMATDESCRIPTOR));
-    if (!DescribePixelFormat(wglLoader->dc, pixelFormat, sizeof(PIXELFORMATDESCRIPTOR), &pfd))
-    {
-        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
-                      "[wgl] failed to describe pixel format");
-        goto fail_cleanup;
-    }
-
-    if (!SetPixelFormat(wglLoader->dc, pixelFormat, &pfd))
-    {
-        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
-            "[wgl] failed to set pixel format");
-        goto fail_cleanup;
-    }
-
-    // create context attribs
-    const int contextAttribs[] =
-    {
-        WGL_CONTEXT_MAJOR_VERSION_ARB, 4,
-        WGL_CONTEXT_MINOR_VERSION_ARB, 3,
-        WGL_CONTEXT_PROFILE_MASK_ARB,
-        WGL_CONTEXT_CORE_PROFILE_BIT_ARB,
-        WGL_CONTEXT_FLAGS_ARB,
-        WGL_CONTEXT_FORWARD_COMPATIBLE_BIT_ARB,
-        0
-    };
-
-    wglLoader->context = wglLoader->wglCreateContextAttribsARB(wglLoader->dc, NULL, contextAttribs);
-
-    if (!wglLoader->context)
-    {
-        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
-            "[wgl] failed to create context");
-        goto fail_cleanup;
-    }
-
-    if (!wglLoader->wglMakeCurrent(wglLoader->dc, wglLoader->context))
-    {
-        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
-            "[wgl] failed to make context current");
-        goto fail_cleanup;
-    }
-
     // bind function pointers
     oglBackends->ogllCreateSurface = lvnWglCreateSurface;
     oglBackends->ogllDestroySurface = lvnWglDestroySurface;
@@ -461,12 +486,11 @@ LvnResult lvnWglLoaderInit(LvnOpenglBackends* oglBackends, const LvnPlatformData
     oglBackends->ogllSwapBuffers = lvnWglSwapBuffers;
     oglBackends->ogllSwapInterval = lvnWglSwapInterval;
 
-    wglLoader->wglDeleteContext(wglLoader->temp.context);
-    ReleaseDC(wglLoader->temp.window, wglLoader->temp.dc);
-    DestroyWindow(wglLoader->temp.window);
-    wglLoader->temp.context = NULL;
-    wglLoader->temp.dc = NULL;
-    wglLoader->temp.window = NULL;
+    // set default surface in opengl backend
+    oglBackends->defaultSurface = (LvnSurface){
+        .graphicsctx = oglBackends->graphicsctx,
+        .surfaceData = &wglLoader->defaultSurface,
+    };
 
     return Lvn_Result_Success;
 
@@ -486,17 +510,17 @@ void lvnWglLoaderTerminate(LvnOpenglBackends* oglBackends)
     
     wglLoader->wglMakeCurrent(NULL, NULL);
 
-    if (wglLoader->temp.context)
-        wglLoader->wglDeleteContext(wglLoader->temp.context);
-    if (wglLoader->temp.dc && wglLoader->temp.window)
-        ReleaseDC(wglLoader->temp.window, wglLoader->temp.dc);
-    if (wglLoader->temp.window)
-        DestroyWindow(wglLoader->temp.window);
+    if (wglLoader->dummy.context)
+        wglLoader->wglDeleteContext(wglLoader->dummy.context);
+    if (wglLoader->dummy.dc && wglLoader->dummy.hwnd)
+        ReleaseDC(wglLoader->dummy.hwnd, wglLoader->dummy.dc);
+    if (wglLoader->dummy.hwnd)
+        DestroyWindow(wglLoader->dummy.hwnd);
 
-    if (wglLoader->context)
-        wglLoader->wglDeleteContext(wglLoader->context);
-    if (wglLoader->dc)
-        ReleaseDC(wglLoader->hwnd, wglLoader->dc);
+    if (wglLoader->defaultSurface.context)
+        wglLoader->wglDeleteContext(wglLoader->defaultSurface.context);
+    if (wglLoader->defaultSurface.dc)
+        ReleaseDC(wglLoader->defaultSurface.hwnd, wglLoader->defaultSurface.dc);
 
     lvn_free(wglLoader);
     oglBackends->loaderHandle = NULL;
@@ -504,30 +528,112 @@ void lvnWglLoaderTerminate(LvnOpenglBackends* oglBackends)
 
 LvnResult lvnWglCreateSurface(const LvnOpenglBackends* oglBackends, LvnSurface* surface, const LvnSurfaceCreateInfo* createInfo)
 {
+    LVN_ASSERT(oglBackends && surface && createInfo, "oglBackends, surface, and createInfo cannot be null");
 
+    const LvnWglLoader* wglLoader = (LvnWglLoader*) oglBackends->loaderHandle;
+
+    LvnWglSurfaceData* surfaceData = NULL;
+    LvnResult errResult = Lvn_Result_Failure;
+
+    surfaceData = (LvnWglSurfaceData*) lvn_calloc(sizeof(LvnWglSurfaceData));
+    if (!surfaceData)
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
+                      "[wgl] failed to create wgl surface data when creating surface object at %p",
+                      surface);
+        errResult = Lvn_Result_OutOfMemory;
+        goto fail_cleanup;
+    }
+
+    LvnResult result = lvn_wglCreateSurface(oglBackends->graphicsctx, wglLoader, surfaceData, createInfo->nwh, wglLoader->defaultSurface.context);
+    if (result != Lvn_Result_Success)
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[wgl] failed to create wgl surface data");
+        errResult = result;
+        goto fail_cleanup;
+    }
+
+    surface->surfaceData = surfaceData;
+
+    return Lvn_Result_Success;
+
+fail_cleanup:
+    if (surfaceData)
+    {
+        if (surfaceData->context)
+            wglLoader->wglDeleteContext(surfaceData->context);
+        if (surfaceData->dc)
+            ReleaseDC(surfaceData->hwnd, surfaceData->dc);
+        lvn_free(surfaceData);
+    }
+    return errResult;
 }
 
 void lvnWglDestroySurface(const LvnOpenglBackends* oglBackends, LvnSurface* surface)
 {
+    LVN_ASSERT(oglBackends && surface, "oglBackends and surface cannot be null");
 
+    const LvnWglLoader* wglLoader = (LvnWglLoader*) oglBackends->loaderHandle;
+    LvnWglSurfaceData* surfaceData = (LvnWglSurfaceData*) surface->surfaceData;
+
+    wglLoader->wglDeleteContext(surfaceData->context);
+    ReleaseDC(surfaceData->hwnd, surfaceData->dc);
+    lvn_free(surfaceData);
+    surface->surfaceData = NULL;
 }
 
 void lvnWglSurfaceResize(const LvnOpenglBackends* oglBackends, const LvnSurface* surface, int width, int height)
 {
-
+    LVN_ASSERT(oglBackends && surface, "oglBackends and surface cannot be null");
 }
 
 void lvnWglMakeCurrent(const LvnOpenglBackends* oglBackends, const LvnSurface* surface)
 {
+    LVN_ASSERT(oglBackends, "oglBackends cannot be null");
 
+    const LvnWglLoader* wglLoader = (LvnWglLoader*) oglBackends->loaderHandle;
+    
+    if (!surface)
+    {
+        wglLoader->wglMakeCurrent(NULL, NULL);
+        return;
+    }
+    
+    LvnWglSurfaceData* surfaceData = (LvnWglSurfaceData*) surface->surfaceData;
+    if (!wglLoader->wglMakeCurrent(surfaceData->dc, surfaceData->context))
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
+                      "[wgl] failed to make context current for surface %p",
+                      surface);
+    }
 }
 
 void lvnWglSwapBuffers(const LvnOpenglBackends* oglBackends, const LvnSurface* surface)
 {
+    LVN_ASSERT(oglBackends && surface, "oglBackends and surface cannot be null");
 
+    const LvnWglLoader* wglLoader = (LvnWglLoader*) oglBackends->loaderHandle;
+    LvnWglSurfaceData* surfaceData = (LvnWglSurfaceData*) surface->surfaceData;
+
+    if (!wglLoader->SwapBuffers(surfaceData->dc))
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
+                      "[wgl] failed to swap buffers for surface %p",
+                      surface);
+    }
 }
 
 void lvnWglSwapInterval(const LvnOpenglBackends* oglBackends, int interval)
 {
+    LVN_ASSERT(oglBackends, "oglBackends cannot be null");
 
+    const LvnWglLoader* wglLoader = (LvnWglLoader*) oglBackends->loaderHandle;
+
+    if (!wglLoader->wglSwapIntervalEXT)
+        return;
+
+    if (!wglLoader->wglSwapIntervalEXT(interval))
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[wgl] failed to set swap interval");
+    }
 }

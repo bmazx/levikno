@@ -299,6 +299,7 @@ LvnResult lvnEglLoaderInit(LvnOpenglBackends* oglBackends, const LvnPlatformData
         goto fail_cleanup;
     }
 
+    // set default surface in opengl backend
     oglBackends->defaultSurface = (LvnSurface){
         .graphicsctx = oglBackends->graphicsctx,
         .surfaceData = &eglLoader->surfaceData,

@@ -27,33 +27,30 @@
 #define WGL_CONTEXT_CORE_PROFILE_BIT_ARB 0x00000001
 
 typedef HGLRC (WINAPI *PFN_wglCreateContext)(HDC);
-typedef BOOL (WINAPI *PFN_wglDeleteContext)(HGLRC);
-typedef BOOL (WINAPI *PFN_wglMakeCurrent)(HDC, HGLRC);
-typedef PROC (WINAPI *PFN_wglGetProcAddress)(LPCSTR);
+typedef BOOL  (WINAPI *PFN_wglDeleteContext)(HGLRC);
+typedef BOOL  (WINAPI *PFN_wglMakeCurrent)(HDC, HGLRC);
+typedef PROC  (WINAPI *PFN_wglGetProcAddress)(LPCSTR);
 typedef HGLRC (WINAPI *PFN_wglCreateContextAttribsARB)(HDC, HGLRC, const int*);
-typedef BOOL (WINAPI *PFN_wglChoosePixelFormatARB)(HDC, const int*, const FLOAT*, UINT, int*, UINT*);
-typedef int (WINAPI *PFN_ChoosePixelFormat)(HDC, const PIXELFORMATDESCRIPTOR*);
-typedef BOOL(WINAPI *PFN_SetPixelFormat)(HDC, int, const PIXELFORMATDESCRIPTOR*);
-typedef BOOL (WINAPI *PFN_wglSwapIntervalEXT)(int);
+typedef BOOL  (WINAPI *PFN_wglChoosePixelFormatARB)(HDC, const int*, const FLOAT*, UINT, int*, UINT*);
+typedef int   (WINAPI *PFN_ChoosePixelFormat)(HDC, const PIXELFORMATDESCRIPTOR*);
+typedef int   (WINAPI *PFN_DescribePixelFormat)(HDC, int, UINT, LPPIXELFORMATDESCRIPTOR);
+typedef BOOL  (WINAPI *PFN_SetPixelFormat)(HDC, int, const PIXELFORMATDESCRIPTOR*);
+typedef BOOL  (WINAPI *PFN_SwapBuffers)(HDC);
+typedef BOOL  (WINAPI *PFN_wglSwapIntervalEXT)(int);
 
 typedef struct LvnWglSurfaceData
 {
-    void* temp;
+    HWND     hwnd;
+    HDC      dc;
+    HGLRC    context;
 } LvnWglSurfaceData;
 
 typedef struct LvnWglLoader
 {
     void*                             wingdiHandle;
-    HWND                              hwnd;
-    HDC                               dc;
-    HGLRC                             context;
-
-    struct
-    {
-        HWND                          window;
-        HDC                           dc;
-        HGLRC                         context;
-    } temp;
+    PIXELFORMATDESCRIPTOR             pfd;
+    LvnWglSurfaceData                 defaultSurface;
+    LvnWglSurfaceData                 dummy;
 
     PFN_wglCreateContext              wglCreateContext;
     PFN_wglDeleteContext              wglDeleteContext;
@@ -62,7 +59,9 @@ typedef struct LvnWglLoader
     PFN_wglCreateContextAttribsARB    wglCreateContextAttribsARB;
     PFN_wglChoosePixelFormatARB       wglChoosePixelFormatARB;
     PFN_ChoosePixelFormat             ChoosePixelFormat;
+    PFN_DescribePixelFormat           DescribePixelFormat;
     PFN_SetPixelFormat                SetPixelFormat;
+    PFN_SwapBuffers                   SwapBuffers;
     PFN_wglSwapIntervalEXT            wglSwapIntervalEXT;
 } LvnWglLoader;
 

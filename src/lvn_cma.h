@@ -230,7 +230,7 @@ int lvn_memBlockCreate(LvnMemoryBlock** memBlock, const LvnMemoryBlockCreateInfo
     memBlockPtr->next = createInfo->next;
 
 #ifdef LVN_CONFIG_DEBUG
-    memset(memBlockPtr->allocation, LVN_DEBUG_FREE_VALUE, createInfo->size + createInfo->align);
+    memset(memBlockPtr->allocation, LVN_DEBUG_ALLOC_VALUE, createInfo->size + createInfo->align);
 #endif
 
     return LVN_CMA_SUCCESS;

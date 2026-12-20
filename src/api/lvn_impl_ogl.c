@@ -4,6 +4,8 @@
 
 #if defined(LVN_INCLUDE_EGL)
     #include "lvn_impl_egl_loader.h"
+#elif defined(LVN_PLATFORM_WINDOWS)
+    #include "lvn_impl_wgl_loader.h"
 #endif
 
 #if defined(LVN_PLATFORM_LINUX)
@@ -146,6 +148,8 @@ static LvnResult lvn_loadOglLoader(LvnOpenglBackends* oglBackends, const LvnGrap
 
 #if defined(LVN_INCLUDE_EGL)
     result = lvnEglLoaderInit(oglBackends, createInfo->platformData);
+#elif defined(LVN_PLATFORM_WINDOWS)
+    result = lvnWglLoaderInit(oglBackends, createInfo->platformData);
 #endif
 
     return result;
@@ -157,6 +161,8 @@ static void lvn_unloadOglLoader(LvnOpenglBackends* oglBackends)
 
 #if defined(LVN_INCLUDE_EGL)
     lvnEglLoaderTerminate(oglBackends);
+#elif defined(LVN_PLATFORM_WINDOWS)
+    lvnWglLoaderTerminate(oglBackends);
 #endif
 }
 
@@ -2370,8 +2376,6 @@ LvnResult lvnImplOglRenderSubmit(const LvnGraphicsContext* graphicsctx, const Lv
         {
             LvnCommandBuffer* commandBuffer = pSubmits[i].pCommandBuffers[j];
             const LvnOglCommandBufferData* commandBufferData = commandBuffer->commandbufferData;
-
-            lvn_memArenaResetMergeBlocks(&commandBuffer->frameArena);
 
             for (LvnMemoryBlock* currBlock = commandBufferData->cmdStream.front; currBlock; currBlock = currBlock->next)
             {
