@@ -69,4 +69,4 @@ void      lvnEglSwapBuffers(const LvnOpenglBackends* oglBackends, const LvnSurfa
 void      lvnEglSwapInterval(const LvnOpenglBackends* oglBackends, int interval);
 
 
-#endif
+#endif // !HG_LVN_IMPL_EGL_LOADER_H

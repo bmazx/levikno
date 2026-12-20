@@ -123,6 +123,13 @@ if (LVN_BUILD_OPENGL)
                 src/api/lvn_impl_egl_loader.h
             )
         endif()
+
+        if (WIN32)
+            list(APPEND LVN_GRAPHICS_SRC
+                src/api/lvn_impl_wgl_loader.c
+                src/api/lvn_impl_wgl_loader.h
+            )
+        endif()
     endif()
 endif()
 
