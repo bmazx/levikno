@@ -846,7 +846,8 @@ static uint64_t lvn_ImplMaSoundGetLengthPcmFrames(LvnSound* sound)
     return length;
 }
 
-#endif
+#endif // LVN_INCLUDE_MINIAUDIO
+
 
 static LvnResult lvn_setCustomAudioContextPfn(LvnAudioContext* audioctx, const LvnAudioContextCreateInfo* createInfo);
 
@@ -949,13 +950,9 @@ LvnResult lvnCreateAudioContext(struct LvnContext* ctx, LvnAudioContext** audioc
     LvnResult result;
 
     if (createInfo->actxFuncs)
-    {
         result = lvn_setCustomAudioContextPfn(actxPtr, createInfo);
-    }
     else
-    {
         result = lvn_ImplMaInitEngine(actxPtr);
-    }
 
     if (result != Lvn_Result_Success)
     {
