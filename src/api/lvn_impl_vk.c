@@ -15,8 +15,8 @@
         #include <vulkan/vulkan_xlib.h>
     #endif
 #elif defined(LVN_INCLUDE_WIN32)
-#include <windows.h>
-#include <vulkan/vulkan_win32.h>
+    #include <windows.h>
+    #include <vulkan/vulkan_win32.h>
 #endif
 
 #include <vk_mem_alloc.h>
@@ -42,9 +42,9 @@ static const char* s_LvnVkDeviceExtensions[] =
 
 static PFN_vkVoidFunction          lvn_getVulkanCreateSurfaceProcAddr(const LvnVulkanBackends* vkBackends);
 static LvnResult                   lvn_createPlatformSurface(const LvnVulkanBackends* vkBackends, VkSurfaceKHR* surface, const LvnPlatformData* platformData);
-static LvnVkQueueFamilyIndices     lvn_findQueueFamilies(const LvnVulkanBackends* vkBackends, VkPhysicalDevice device, VkSurfaceKHR surface);
-static bool                        lvn_checkDeviceExtensionSupport(const LvnVulkanBackends* vkBackends, VkPhysicalDevice device, const char** requiredExtensions, uint32_t requiredExtensionCount);
-static VkPhysicalDevice            lvn_getBestPhysicalDevice(const LvnVulkanBackends* vkBackends, VkSurfaceKHR surface);
+static LvnVkQueueFamilyIndices     lvn_findQueueFamilies(const LvnVulkanBackends* vkBackends, VkPhysicalDevice device, VkSurfaceKHR surface, LvnResult* result);
+static bool                        lvn_checkDeviceExtensionSupport(const LvnVulkanBackends* vkBackends, VkPhysicalDevice device, const char** requiredExtensions, uint32_t requiredExtensionCount, LvnResult* result);
+static VkPhysicalDevice            lvn_getBestPhysicalDevice(const LvnVulkanBackends* vkBackends, VkSurfaceKHR surface, LvnResult* result);
 static LvnResult                   lvn_createSwapchainData(const LvnVulkanBackends* vkBackends, LvnVkSwapchainData* swapchainData, const LvnVkSwapChainCreateInfo* createInfo);
 static void                        lvn_cleanSwapchainData(const LvnVulkanBackends* vkBackends, LvnVkSwapchainData* swapchainData);
 static VkShaderStageFlagBits       lvn_getVkShaderStageEnum(LvnShaderStageFlagBits stage);
@@ -178,15 +178,25 @@ static LvnResult lvn_createPlatformSurface(const LvnVulkanBackends* vkBackends, 
     return result == VK_SUCCESS ? Lvn_Result_Success : Lvn_Result_Failure;
 }
 
-static LvnVkQueueFamilyIndices lvn_findQueueFamilies(const LvnVulkanBackends* vkBackends, VkPhysicalDevice device, VkSurfaceKHR surface)
+static LvnVkQueueFamilyIndices lvn_findQueueFamilies(const LvnVulkanBackends* vkBackends, VkPhysicalDevice device, VkSurfaceKHR surface, LvnResult* result)
 {
-    LvnVkQueueFamilyIndices indices = {0};
+    LVN_ASSERT(vkBackends, "vkBackends cannot be null");
 
+    LvnVkQueueFamilyIndices indices = {0};
     VkQueueFamilyProperties* queueFamilies = NULL;
     uint32_t queueFamilyCount = 0;
+    LvnResult errResult = Lvn_Result_Failure;
 
     vkBackends->vkGetPhysicalDeviceQueueFamilyProperties(device, &queueFamilyCount, NULL);
     queueFamilies = lvn_calloc(queueFamilyCount * sizeof(VkQueueFamilyProperties));
+    if (!queueFamilies)
+    {
+        LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger,
+                      "[vulkan] failed to allocate memory for queue families array for finding queue families");
+        errResult = Lvn_Result_OutOfMemory;
+        goto fail_cleanup;
+    }
+
     vkBackends->vkGetPhysicalDeviceQueueFamilyProperties(device, &queueFamilyCount, queueFamilies);
 
     for (uint32_t i = 0; i < queueFamilyCount; i++)
@@ -214,7 +224,13 @@ static LvnVkQueueFamilyIndices lvn_findQueueFamilies(const LvnVulkanBackends* vk
             break;
     }
 
-    lvn_free(queueFamilies);
+    errResult = Lvn_Result_Success;
+fail_cleanup:
+    if (queueFamilies)
+        lvn_free(queueFamilies);
+
+    if (result)
+        *result = errResult;
 
     return indices;
 }
@@ -223,7 +239,8 @@ static bool lvn_checkDeviceExtensionSupport(
     const LvnVulkanBackends* vkBackends,
     VkPhysicalDevice physicalDevice,
     const char** requiredExtensions,
-    uint32_t requiredExtensionCount)
+    uint32_t requiredExtensionCount,
+    LvnResult* result)
 {
     LVN_ASSERT(vkBackends && physicalDevice, "vkBackends and physicalDevice cannot be null");
 
@@ -232,9 +249,18 @@ static bool lvn_checkDeviceExtensionSupport(
 
     VkExtensionProperties* extensions = NULL;
     uint32_t extensionCount = 0;
+    LvnResult errResult = Lvn_Result_Failure;
 
     vkBackends->vkEnumerateDeviceExtensionProperties(physicalDevice, NULL, &extensionCount, NULL);
     extensions = lvn_calloc(extensionCount * sizeof(VkExtensionProperties));
+    if (!extensions)
+    {
+        LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger,
+                      "[vulkan] failed to allocate memory for extensions array for checking device extension support");
+        errResult = Lvn_Result_OutOfMemory;
+        goto fail_cleanup;
+    }
+
     vkBackends->vkEnumerateDeviceExtensionProperties(physicalDevice, NULL, &extensionCount, extensions);
 
     for (uint32_t i = 0; i < requiredExtensionCount; i++)
@@ -257,47 +283,70 @@ static bool lvn_checkDeviceExtensionSupport(
     }
 
     lvn_free(extensions);
+
+    if (result)
+        *result = Lvn_Result_Success;
+
     return true;
 
 fail_cleanup:
-    lvn_free(extensions);
+    if (extensions) { lvn_free(extensions); }
+    if (result) { *result = errResult; }
     return false;
 }
 
-static VkPhysicalDevice lvn_getBestPhysicalDevice(const LvnVulkanBackends* vkBackends, VkSurfaceKHR surface)
+static VkPhysicalDevice lvn_getBestPhysicalDevice(const LvnVulkanBackends* vkBackends, VkSurfaceKHR surface, LvnResult* result)
 {
-    LVN_ASSERT(vkBackends, "vkBackends cannot be null");
+    LVN_ASSERT(vkBackends, "vkBackends and physicalDevice cannot be null");
 
     VkPhysicalDevice* physicalDevices = NULL;
-    uint32_t physicalDeviceCount = 0;
+    const char** requiredExtensions = NULL;
+    VkPhysicalDevice bestDevice = VK_NULL_HANDLE;
+    LvnResult errResult = Lvn_Result_Failure;
 
+    uint32_t physicalDeviceCount = 0;
     vkBackends->vkEnumeratePhysicalDevices(vkBackends->instance, &physicalDeviceCount, NULL);
     physicalDevices = lvn_calloc(physicalDeviceCount * sizeof(VkPhysicalDevice));
+    if (!physicalDevices)
+    {
+        LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger,
+                      "[vulkan] failed to allocate memory for physical devices array for finding best physical device");
+        errResult = Lvn_Result_OutOfMemory;
+        goto fail_cleanup;
+    }
+
     vkBackends->vkEnumeratePhysicalDevices(vkBackends->instance, &physicalDeviceCount, physicalDevices);
 
     uint32_t requiredExtensionCount = LVN_ARRAY_LEN(s_LvnVkDeviceExtensions);
-    const char** requiredExtensions = lvn_calloc((requiredExtensionCount + 1) * sizeof(const char*)); // reserve one extra index for surface extension support
+    requiredExtensions = lvn_calloc((requiredExtensionCount + 1) * sizeof(const char*)); // reserve one extra index for surface extension support
+    if (!requiredExtensions)
+    {
+        LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger,
+                      "[vulkan] failed to allocate memory for required extensions array for finding best physical device");
+        errResult = Lvn_Result_OutOfMemory;
+        goto fail_cleanup;
+    }
+
     memcpy(requiredExtensions, s_LvnVkDeviceExtensions, requiredExtensionCount * sizeof(const char*));
 
     // get device extensions for surface present support
     if (surface)
         requiredExtensions[requiredExtensionCount++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
 
-    VkPhysicalDevice bestDevice = VK_NULL_HANDLE;
     uint32_t bestScore = 0;
 
     for (uint32_t i = 0; i < physicalDeviceCount; i++)
     {
         VkPhysicalDevice physicalDevice = physicalDevices[i];
 
-        const LvnVkQueueFamilyIndices queueIndices = lvn_findQueueFamilies(vkBackends, physicalDevice, surface);
+        const LvnVkQueueFamilyIndices queueIndices = lvn_findQueueFamilies(vkBackends, physicalDevice, surface, NULL);
 
         // check queue families
         if (!queueIndices.hasGraphics || (surface && !queueIndices.hasPresent))
             continue;
 
         // check device extension support
-        if (!lvn_checkDeviceExtensionSupport(vkBackends, physicalDevice, requiredExtensions, requiredExtensionCount))
+        if (!lvn_checkDeviceExtensionSupport(vkBackends, physicalDevice, requiredExtensions, requiredExtensionCount, NULL))
             continue;
 
         VkPhysicalDeviceProperties deviceProperties;
@@ -323,8 +372,15 @@ static VkPhysicalDevice lvn_getBestPhysicalDevice(const LvnVulkanBackends* vkBac
         }
     }
 
-    lvn_free(physicalDevices);
-    lvn_free(requiredExtensions);
+    errResult = Lvn_Result_Success;
+fail_cleanup:
+    if (physicalDevices)
+        lvn_free(physicalDevices);
+    if (requiredExtensions)
+        lvn_free(requiredExtensions);
+
+    if (result)
+        *result = errResult;
 
     return bestDevice;
 }
@@ -1347,9 +1403,9 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
 {
     LVN_ASSERT(graphicsctx && createInfo, "graphicsctx and createInfo cannot be nullptr");
 
-    LvnResult errResult = Lvn_Result_Failure;
     VkExtensionProperties* extensionProps = NULL;
     VkLayerProperties* availableLayers = NULL;
+    LvnResult errResult = Lvn_Result_Failure;
 
     LvnVulkanBackends* vkBackends = (LvnVulkanBackends*) lvn_calloc(sizeof(LvnVulkanBackends));
     graphicsctx->implData = vkBackends;
@@ -1705,9 +1761,10 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     }
 
     // get default physical device
-    vkBackends->physicalDevice = lvn_getBestPhysicalDevice(vkBackends, vkBackends->surface);
+    LvnResult result = Lvn_Result_Failure;
+    vkBackends->physicalDevice = lvn_getBestPhysicalDevice(vkBackends, vkBackends->surface, &result);
 
-    if (vkBackends->physicalDevice == VK_NULL_HANDLE)
+    if (vkBackends->physicalDevice == VK_NULL_HANDLE || result != Lvn_Result_Success)
     {
         LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to find suitable physical device");
         goto fail_cleanup;
@@ -1726,7 +1783,7 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
                   deviceProperties.apiVersion);
 
     // create logical device
-    vkBackends->queueFamilyIndices = lvn_findQueueFamilies(vkBackends, vkBackends->physicalDevice, vkBackends->surface);
+    vkBackends->queueFamilyIndices = lvn_findQueueFamilies(vkBackends, vkBackends->physicalDevice, vkBackends->surface, NULL);
     float queuePriority = 1.0f;
 
     VkDeviceQueueCreateInfo queueCreateInfo = {0};
@@ -2051,7 +2108,7 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
         .flags = Lvn_MemoryArenaFlag_DynamicGrowth,
     };
 
-    LvnResult result = lvn_memArenaCreate(&vkBackends->frameArena, &arenaCreateInfo);
+    result = lvn_memArenaCreate(&vkBackends->frameArena, &arenaCreateInfo);
     if (result != Lvn_Result_Success)
     {
         LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to create frame arena");
