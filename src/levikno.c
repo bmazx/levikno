@@ -1061,6 +1061,63 @@ char* lvn_strdup(const char* str)
     return result;
 }
 
+LvnArrayList lvn_arrayListCreate(size_t size, size_t stride)
+{
+    LVN_ASSERT(stride != 0, "stride cannot be 0");
+
+    LvnArrayList al = {
+        .size = 0,
+        .capacity = size,
+        .stride = stride,
+        .pData = lvn_calloc(size * stride),
+    };
+    return al;
+}
+
+void lvn_arrayListDestroy(LvnArrayList* al)
+{
+    LVN_ASSERT(al, "al cannot be null");
+    lvn_free(al->pData);
+    memset(al, 0, sizeof(LvnArrayList));
+}
+
+void lvn_arrayListReserve(LvnArrayList* al, size_t size)
+{
+    if (size <= al->capacity)
+        return;
+
+    void* temp = lvn_calloc(size * al->stride);
+    if (!temp) { return; }
+    memcpy(temp, al->pData, al->size * al->stride);
+
+    lvn_free(al->pData);
+    al->pData = NULL;
+
+    al->pData = temp;
+    al->capacity = size;
+}
+
+void lvn_arrayListAppend(LvnArrayList* al, void* elem)
+{
+    LVN_ASSERT(al && elem, "al and elem cannot be null");
+
+    if (al->size >= al->capacity)
+        lvn_arrayListReserve(al, al->capacity * LVN_ARRAY_LIST_REALLOC_MULTIPLIER);
+
+    LVN_ASSERT(al->size < al->capacity, "size is not less than capacity in array list");
+
+    memcpy(&al->pData[al->size * al->stride], elem, al->stride);
+    al->size++;
+}
+
+void* lvn_arrayListAt(LvnArrayList* al, size_t index)
+{
+    LVN_ASSERT(al, "al cannot be null");
+    LVN_ASSERT(index < al->size, "index cannot be greater than size of array list");
+
+    return &al->pData[index * al->stride];
+}
+
 LvnWindowPlatformSupport lvn_getWindowPlatform(void)
 {
     LvnWindowPlatformSupport wps = {0};

@@ -4,6 +4,16 @@
 #include "levikno.h"
 
 
+#define LVN_ARRAY_LIST_REALLOC_MULTIPLIER (2)
+
+typedef struct LvnArrayList
+{
+    uint8_t* pData;
+    size_t capacity;
+    size_t size;
+    size_t stride;
+} LvnArrayList;
+
 struct LvnLogger
 {
     const LvnContext*    ctx;                 /* pointer to context */
@@ -34,6 +44,12 @@ void                     lvn_free(void* ptr);
 void*                    lvn_realloc(void* ptr, size_t size);
 
 char*                    lvn_strdup(const char* str);
+
+LvnArrayList             lvn_arrayListCreate(size_t size, size_t stride);
+void                     lvn_arrayListDestroy(LvnArrayList* al);
+void                     lvn_arrayListReserve(LvnArrayList* al, size_t size);
+void                     lvn_arrayListAppend(LvnArrayList* al, void* elem);
+void*                    lvn_arrayListAt(LvnArrayList* al, size_t index);
 
 LvnWindowPlatformSupport lvn_getWindowPlatform(void);
 
