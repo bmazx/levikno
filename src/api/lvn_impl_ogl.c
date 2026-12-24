@@ -568,8 +568,6 @@ LvnResult lvnImplOglInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsConte
     graphicsctx->implDestroySurface = lvnImplOglDestroySurface;
     graphicsctx->implCreateSwapchain = lvnImplOglCreateSwapchain;
     graphicsctx->implDestroySwapchain = lvnImplOglDestroySwapchain;
-    graphicsctx->implCreateRenderPass = lvnImplOglCreateRenderPass;
-    graphicsctx->implDestroyRenderPass = lvnImplOglDestroyRenderPass;
     graphicsctx->implCreateFramebuffer = lvnImplOglCreateFramebuffer;
     graphicsctx->implDestroyFramebuffer = lvnImplOglDestroyFramebuffer;
     graphicsctx->implCreateShader = lvnImplOglCreateShader;
@@ -607,8 +605,8 @@ LvnResult lvnImplOglInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsConte
     graphicsctx->implBufferUpdate = lvnImplOglBufferUpdate;
     graphicsctx->implBeginCommandBuffer = lvnImplOglBeginCommandBuffer;
     graphicsctx->implEndCommandBuffer = lvnImplOglEndCommandBuffer;
-    graphicsctx->implCmdBeginRenderPass = lvnImplOglCmdBeginRenderPass;
-    graphicsctx->implCmdEndRenderPass = lvnImplOglCmdEndRenderPass;
+    graphicsctx->implCmdBeginRendering = lvnImplOglCmdBeginRendering;
+    graphicsctx->implCmdEndRendering = lvnImplOglCmdEndRendering;
     graphicsctx->implCmdBindPipeline = lvnImplOglCmdBindPipeline;
     graphicsctx->implCmdBindVertexBuffer = lvnImplOglCmdBindVertexBuffer;
     graphicsctx->implCmdBindIndexBuffer = lvnImplOglCmdBindIndexBuffer;
@@ -856,118 +854,12 @@ void lvnImplOglDestroySwapchain(LvnSwapchain* swapchain)
     swapchain->swapchainData = NULL;
 }
 
-LvnResult lvnImplOglCreateRenderPass(const LvnGraphicsContext* graphicsctx, LvnRenderPass* renderpass, const LvnRenderPassCreateInfo* createInfo)
-{
-    LVN_ASSERT(graphicsctx && renderpass && createInfo, "graphicsctx, renderpass, and createInfo cannot be null");
-
-    LvnResult errResult = Lvn_Result_Failure;
-    LvnOglRenderpassData* renderpassData = NULL;
-
-    renderpassData = (LvnOglRenderpassData*) lvn_calloc(sizeof(LvnOglRenderpassData));
-    if (!renderpassData)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
-                      "[opengl] failed to allocate memory for renderpass data in renderpass %p",
-                      renderpass);
-        errResult = Lvn_Result_OutOfMemory;
-        goto fail_cleanup;
-    }
-
-    // color attachments
-    renderpassData->colorAttachmentCount = createInfo->colorAttachmentCount;
-
-    renderpassData->colorAttachments = lvn_calloc(createInfo->colorAttachmentCount * sizeof(LvnColorAttachment));
-    if (!renderpassData->colorAttachments)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
-                      "[opengl] failed to allocate memory for color attachments info in renderpass %p",
-                      renderpass);
-        errResult = Lvn_Result_OutOfMemory;
-        goto fail_cleanup;
-    }
-
-    for (uint32_t i = 0; i < createInfo->colorAttachmentCount; i++)
-        renderpassData->colorAttachments[i] = createInfo->pColorAttachments[i];
-
-    // resolve attachments
-    renderpassData->resolveAttachments = lvn_calloc(createInfo->colorAttachmentCount * sizeof(LvnResolveAttachment));
-    if (!renderpassData->resolveAttachments)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
-                      "[opengl] failed to allocate memory for resolve attachments info in renderpass %p",
-                      renderpass);
-        errResult = Lvn_Result_OutOfMemory;
-        goto fail_cleanup;
-    }
-
-    renderpassData->hasResolves = lvn_calloc(createInfo->colorAttachmentCount * sizeof(uint32_t));
-    if (!renderpassData->hasResolves)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
-                      "[opengl] failed to allocate memory for hasResolves array in renderpass %p",
-                      renderpass);
-        errResult = Lvn_Result_OutOfMemory;
-        goto fail_cleanup;
-    }
-
-    for (uint32_t i = 0; i < createInfo->colorAttachmentCount; i++)
-    {
-        if (createInfo->pColorAttachments[i].resolveAttachment)
-        {
-            renderpassData->resolveAttachments[i] = *createInfo->pColorAttachments[i].resolveAttachment;
-            renderpassData->hasResolves[i] = 1;
-        }
-    }
-
-    // depth stencil attachment
-    if (createInfo->depthStencilAttachment)
-    {
-        renderpassData->depthStencilAttachment = *createInfo->depthStencilAttachment;
-        renderpassData->hasDepth = true;
-    }
-
-    renderpass->renderpassData = renderpassData;
-
-    return Lvn_Result_Success;
-
-fail_cleanup:
-    if (renderpassData)
-    {
-        if (renderpassData->colorAttachments)
-            lvn_free(renderpassData->colorAttachments);
-        if (renderpassData->resolveAttachments)
-            lvn_free(renderpassData->resolveAttachments);
-        if (renderpassData->hasResolves)
-            lvn_free(renderpassData->hasResolves);
-
-        lvn_free(renderpassData);
-    }
-    return errResult;
-}
-
-void lvnImplOglDestroyRenderPass(LvnRenderPass* renderpass)
-{
-    LVN_ASSERT(renderpass, "renderpass cannot be null");
-
-    LvnOglRenderpassData* renderpassData = (LvnOglRenderpassData*) renderpass->renderpassData;
-
-    if (renderpassData->colorAttachments)
-        lvn_free(renderpassData->colorAttachments);
-    if (renderpassData->resolveAttachments)
-        lvn_free(renderpassData->resolveAttachments);
-    if (renderpassData->hasResolves)
-        lvn_free(renderpassData->hasResolves);
-
-    lvn_free(renderpassData);
-    renderpass->renderpassData = NULL;
-}
-
 LvnResult lvnImplOglCreateFramebuffer(const LvnGraphicsContext* graphicsctx, LvnFramebuffer* framebuffer, const LvnFramebufferCreateInfo* createInfo)
 {
     LVN_ASSERT(graphicsctx && framebuffer && createInfo, "graphicsctx, framebuffer, and createInfo cannot be null");
 
     const LvnOpenglBackends* oglBackends = (const LvnOpenglBackends*) graphicsctx->implData;
-    const LvnOglRenderpassData* renderpassData = (const LvnOglRenderpassData*) createInfo->renderPass->renderpassData;
+    const LvnOglRenderpassData* renderpassData = NULL; // (const LvnOglRenderpassData*) createInfo->renderPass->renderpassData; FIX: fix later
 
     LvnResult errResult = Lvn_Result_Failure;
     LvnOglFramebufferData* framebufferData = NULL;
@@ -2137,9 +2029,9 @@ void lvnImplOglEndCommandBuffer(LvnCommandBuffer* commandBuffer)
     LVN_ASSERT(commandBuffer, "commandBuffer cannot be null");
 }
 
-void lvnImplOglCmdBeginRenderPass(LvnCommandBuffer* commandBuffer, LvnRenderPassBeginInfo* beginInfo)
+void lvnImplOglCmdBeginRendering(LvnCommandBuffer* commandBuffer, LvnRenderingInfo* renderingInfo)
 {
-    LVN_ASSERT(commandBuffer && beginInfo, "commandBuffer and beginInfo cannot be null");
+    LVN_ASSERT(commandBuffer && renderingInfo, "commandBuffer and renderingInfo cannot be null");
 
     LvnOglCommandBufferData* commandBufferData = (LvnOglCommandBufferData*) commandBuffer->commandbufferData;
 
@@ -2148,23 +2040,28 @@ void lvnImplOglCmdBeginRenderPass(LvnCommandBuffer* commandBuffer, LvnRenderPass
         .size = sizeof(LvnOglCmdBuffBeginRenderPassData),
     };
 
-    LvnClearColorValue* clearColorValues = lvn_memArenaAlloc(&commandBuffer->frameArena, beginInfo->clearColorValueCount * sizeof(LvnClearColorValue));
-    memcpy(clearColorValues, beginInfo->pClearColorValues, beginInfo->clearColorValueCount * sizeof(LvnClearColorValue));
+    LvnRenderingAttachmentInfo* colorAttachmentInfos = lvn_memArenaAlloc(&commandBuffer->frameArena, renderingInfo->colorAttachmentCount * sizeof(LvnRenderingAttachmentInfo));
+    memcpy(colorAttachmentInfos, renderingInfo->pColorAttachments, renderingInfo->colorAttachmentCount * sizeof(LvnRenderingAttachmentInfo));
+
+    LvnRenderingAttachmentInfo* depthAttachmentInfos = NULL;
+    if (renderingInfo->depthAttachment)
+    {
+        depthAttachmentInfos = lvn_memArenaAlloc(&commandBuffer->frameArena, sizeof(LvnRenderingAttachmentInfo));
+        memcpy(depthAttachmentInfos, renderingInfo->depthAttachment, sizeof(LvnRenderingAttachmentInfo));
+    }
 
     LvnOglCmdBuffBeginRenderPassData* cmdData = lvn_memArenaAlloc(&commandBufferData->cmdStream, sizeof(LvnOglCmdBuffBeginRenderPassData));
     cmdData->header = header;
     cmdData->commandBuffer = commandBuffer;
-    cmdData->beginInfo = (LvnRenderPassBeginInfo){
-        .renderPass = beginInfo->renderPass,
-        .framebuffer = beginInfo->framebuffer,
-        .renderArea = beginInfo->renderArea,
-        .clearDepthStencilValue = beginInfo->clearDepthStencilValue,
-        .clearColorValueCount = beginInfo->clearColorValueCount,
-        .pClearColorValues = clearColorValues,
+    cmdData->renderingInfo = (LvnRenderingInfo){
+        .colorAttachmentCount = renderingInfo->colorAttachmentCount,
+        .pColorAttachments = colorAttachmentInfos,
+        .depthAttachment = depthAttachmentInfos,
+        .renderArea = renderingInfo->renderArea,
     };
 }
 
-void lvnImplOglCmdEndRenderPass(LvnCommandBuffer* commandBuffer)
+void lvnImplOglCmdEndRendering(LvnCommandBuffer* commandBuffer)
 {
     LVN_ASSERT(commandBuffer, "commandBuffer cannot be null");
 
@@ -2475,10 +2372,9 @@ void lvnCmdBuffImplOglCmdBeginRenderPass(void* data)
 
     const LvnOglCmdBuffBeginRenderPassData* cmdData = (const LvnOglCmdBuffBeginRenderPassData*) data;
     const LvnOpenglBackends* oglBackends = (const LvnOpenglBackends*) cmdData->commandBuffer->graphicsctx->implData;
-    const LvnRenderPassBeginInfo beginInfo = cmdData->beginInfo;
-    const LvnOglRenderpassData* renderpassData = (const LvnOglRenderpassData*) beginInfo.renderPass->renderpassData;
-    const LvnOglFramebufferData* framebufferData = (const LvnOglFramebufferData*) beginInfo.framebuffer->framebufferData;
+    const LvnRenderingInfo renderingInfo = cmdData->renderingInfo;
 
+    /*
     // set clear color/depth values
     for (uint32_t i = 0; i < beginInfo.clearColorValueCount; i++)
     {
@@ -2496,6 +2392,7 @@ void lvnCmdBuffImplOglCmdBeginRenderPass(void* data)
 
     // begin framebuffer
     oglBackends->glBindFramebuffer(GL_FRAMEBUFFER, framebufferData->fboId);
+    */
 }
 
 void lvnCmdBuffImplOglCmdEndRenderPass(void* data)

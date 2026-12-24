@@ -313,7 +313,6 @@ typedef struct LvnSampler LvnSampler;
 typedef struct LvnTexture LvnTexture;
 typedef struct LvnSurface LvnSurface;
 typedef struct LvnSwapchain LvnSwapchain;
-typedef struct LvnRenderPass LvnRenderPass;
 typedef struct LvnFramebuffer LvnFramebuffer;
 typedef struct LvnDescriptorLayout LvnDescriptorLayout;
 typedef struct LvnDescriptorPool LvnDescriptorPool;
@@ -345,9 +344,9 @@ typedef struct LvnExtent2D LvnExtent2D;
 typedef struct LvnOffset2D LvnOffset2D;
 typedef struct LvnRenderArea LvnRenderArea;
 typedef struct LvnViewport LvnViewport;
+typedef struct LvnRenderingAttachmentInfo LvnRenderingAttachmentInfo;
 typedef struct LvnSurfaceCreateInfo LvnSurfaceCreateInfo;
 typedef struct LvnSwapchainCreateInfo LvnSwapchainCreateInfo;
-typedef struct LvnRenderPassCreateInfo LvnRenderPassCreateInfo;
 typedef struct LvnFramebufferCreateInfo LvnFramebufferCreateInfo;
 typedef struct LvnShaderCreateInfo LvnShaderCreateInfo;
 typedef struct LvnDescriptorLayoutCreateInfo LvnDescriptorLayoutCreateInfo;
@@ -359,13 +358,14 @@ typedef struct LvnTextureCreateInfo LvnTextureCreateInfo;
 typedef struct LvnDescriptorSetAllocateInfo LvnDescriptorSetAllocateInfo;
 typedef struct LvnDescriptorSetWriteInfo LvnDescriptorSetWriteInfo;
 typedef struct LvnDescriptorSetCopyInfo LvnDescriptorSetCopyInfo;
-typedef struct LvnRenderPassBeginInfo LvnRenderPassBeginInfo;
+typedef struct LvnRenderingInfo LvnRenderingInfo;
 typedef struct LvnSubmitInfo LvnSubmitInfo;
 typedef struct LvnPresentInfo LvnPresentInfo;
 typedef struct LvnGraphicsContextFunctions LvnGraphicsContextFunctions;
 typedef struct LvnGraphicsContextCreateInfo LvnGraphicsContextCreateInfo;
 
 typedef union LvnClearColorValue LvnClearColorValue;
+typedef union LvnClearValue LvnClearValue;
 
 typedef LvnSurfaceCreateInfo LvnPlatformData;
 
@@ -378,8 +378,6 @@ typedef LvnResult         (*PFN_lvnCreateSurface)(const LvnGraphicsContext*, Lvn
 typedef void              (*PFN_lvnDestroySurface)(LvnSurface*);
 typedef LvnResult         (*PFN_lvnCreateSwapchain)(const LvnGraphicsContext*, LvnSwapchain*, const LvnSwapchainCreateInfo*);
 typedef void              (*PFN_lvnDestroySwapchain)(LvnSwapchain*);
-typedef LvnResult         (*PFN_lvnCreateRenderPass)(const LvnGraphicsContext*, LvnRenderPass*, const LvnRenderPassCreateInfo*);
-typedef void              (*PFN_lvnDestroyRenderPass)(LvnRenderPass*);
 typedef LvnResult         (*PFN_lvnCreateFramebuffer)(const LvnGraphicsContext*, LvnFramebuffer*, const LvnFramebufferCreateInfo*);
 typedef void              (*PFN_lvnDestroyFramebuffer)(LvnFramebuffer*);
 typedef LvnResult         (*PFN_lvnCreateShader)(const LvnGraphicsContext*, LvnShader*, const LvnShaderCreateInfo*);
@@ -417,8 +415,8 @@ typedef LvnResult         (*PFN_lvnFenceReset)(LvnFence*);
 typedef void              (*PFN_lvnBufferUpdate)(LvnBuffer*, void*, uint64_t, uint64_t);
 typedef void              (*PFN_lvnBeginCommandBuffer)(LvnCommandBuffer*);
 typedef void              (*PFN_lvnEndCommandBuffer)(LvnCommandBuffer*);
-typedef void              (*PFN_lvnCmdBeginRenderPass)(LvnCommandBuffer*, LvnRenderPassBeginInfo*);
-typedef void              (*PFN_lvnCmdEndRenderPass)(LvnCommandBuffer*);
+typedef void              (*PFN_lvnCmdBeginRendering)(LvnCommandBuffer*, LvnRenderingInfo*);
+typedef void              (*PFN_lvnCmdEndRendering)(LvnCommandBuffer*);
 typedef void              (*PFN_lvnCmdBindPipeline)(LvnCommandBuffer*, LvnPipeline*);
 typedef void              (*PFN_lvnCmdBindVertexBuffer)(LvnCommandBuffer*, uint32_t, uint32_t, LvnBuffer**, uint64_t*);
 typedef void              (*PFN_lvnCmdBindIndexBuffer)(LvnCommandBuffer*, LvnBuffer*, uint64_t);
@@ -476,16 +474,8 @@ struct LvnDepthStencilAttachment
     LvnAttachmentStoreOp    stencilStoreOp;
 };
 
-struct LvnRenderPassCreateInfo
-{
-    LvnColorAttachment*           pColorAttachments;
-    uint32_t                      colorAttachmentCount;
-    LvnDepthStencilAttachment*    depthStencilAttachment;
-};
-
 struct LvnFramebufferCreateInfo
 {
-    LvnRenderPass*        renderPass;
     uint32_t              colorAttachmentCount;
     LvnTexture* const*    pColorAttachments;
     LvnTexture* const*    pResolveAttachments;
@@ -673,7 +663,10 @@ struct LvnPipelineCreateInfo
     LvnDescriptorLayout* const*                pDescriptorLayouts;
     uint32_t                                   stageCount;
     LvnShader* const*                          pShaderStages;
-    LvnRenderPass*                             renderPass;
+    uint32_t                                   colorAttachmentCount;
+    const LvnFormat*                           pColorAttachmentFormats;
+    LvnFormat                                  depthAttachmentFormat;
+    LvnFormat                                  stencilAttachmentFormat;
 };
 
 struct LvnBufferCreateInfo
@@ -719,6 +712,12 @@ struct LvnClearDepthStencilValue
     uint32_t    stencil;
 };
 
+union LvnClearValue
+{
+    LvnClearColorValue           color;
+    LvnClearDepthStencilValue    depthStencil;
+};
+
 struct LvnExtent2D
 {
     uint32_t width, height;
@@ -740,14 +739,21 @@ struct LvnViewport
     float x, y, width, height, minDepth, maxDepth;
 };
 
-struct LvnRenderPassBeginInfo
+struct LvnRenderingAttachmentInfo
 {
-    LvnRenderPass*                     renderPass;
-    LvnFramebuffer*                    framebuffer;
-    LvnRenderArea                      renderArea;
-    uint32_t                           clearColorValueCount;
-    const LvnClearColorValue*          pClearColorValues;
-    LvnClearDepthStencilValue          clearDepthStencilValue;
+    LvnAttachmentLoadOp     loadOp;
+    LvnAttachmentStoreOp    storeOp;
+    LvnTexture*             image;
+    LvnClearValue           clearValue;
+};
+
+struct LvnRenderingInfo
+{
+    LvnRenderArea                        renderArea;
+    uint32_t                             colorAttachmentCount;
+    const LvnRenderingAttachmentInfo*    pColorAttachments;
+    const LvnRenderingAttachmentInfo*    depthAttachment;
+    const LvnRenderingAttachmentInfo*    stencilAttachment;
 };
 
 struct LvnSubmitInfo
@@ -777,8 +783,6 @@ struct LvnGraphicsContextFunctions
     PFN_lvnDestroySurface                     destroySurface;
     PFN_lvnCreateSwapchain                    createSwapchain;
     PFN_lvnDestroySwapchain                   destroySwapchain;
-    PFN_lvnCreateRenderPass                   createRenderPass;
-    PFN_lvnDestroyRenderPass                  destroyRenderPass;
     PFN_lvnCreateFramebuffer                  createFramebuffer;
     PFN_lvnDestroyFramebuffer                 destroyFramebuffer;
     PFN_lvnCreateShader                       createShader;
@@ -816,8 +820,8 @@ struct LvnGraphicsContextFunctions
     PFN_lvnBufferUpdate                       bufferUpdate;
     PFN_lvnBeginCommandBuffer                 beginCommandBuffer;
     PFN_lvnEndCommandBuffer                   endCommandBuffer;
-    PFN_lvnCmdBeginRenderPass                 cmdBeginRenderPass;
-    PFN_lvnCmdEndRenderPass                   cmdEndRenderPass;
+    PFN_lvnCmdBeginRendering                  cmdBeginRendering;
+    PFN_lvnCmdEndRendering                    cmdEndRendering;
     PFN_lvnCmdBindPipeline                    cmdBindPipeline;
     PFN_lvnCmdBindVertexBuffer                cmdBindVertexBuffer;
     PFN_lvnCmdBindIndexBuffer                 cmdBindIndexBuffer;
@@ -859,8 +863,6 @@ LVN_API LvnResult                   lvnCreateSurface(const LvnGraphicsContext* g
 LVN_API void                        lvnDestroySurface(LvnSurface* surface);
 LVN_API LvnResult                   lvnCreateSwapchain(const LvnGraphicsContext* graphicsctx, LvnSwapchain** swapchain, const LvnSwapchainCreateInfo* createInfo);
 LVN_API void                        lvnDestroySwapchain(LvnSwapchain* swapchain);
-LVN_API LvnResult                   lvnCreateRenderPass(const LvnGraphicsContext* graphicsctx, LvnRenderPass** renderpass, const LvnRenderPassCreateInfo* createInfo);
-LVN_API void                        lvnDestroyRenderPass(LvnRenderPass* renderpass);
 LVN_API LvnResult                   lvnCreateFramebuffer(const LvnGraphicsContext* graphicsctx, LvnFramebuffer** framebuffer, const LvnFramebufferCreateInfo* createInfo);
 LVN_API void                        lvnDestroyFramebuffer(LvnFramebuffer* framebuffer);
 LVN_API LvnResult                   lvnCreateShader(const LvnGraphicsContext* graphicsctx, LvnShader** shader, const LvnShaderCreateInfo* createInfo);
@@ -906,8 +908,8 @@ LVN_API void                        lvnBufferUpdate(LvnBuffer* buffer, void* dat
 
 LVN_API void                        lvnBeginCommandBuffer(LvnCommandBuffer* commandBuffer);
 LVN_API void                        lvnEndCommandBuffer(LvnCommandBuffer* commandBuffer);
-LVN_API void                        lvnCmdBeginRenderPass(LvnCommandBuffer* commandBuffer, LvnRenderPassBeginInfo* beginInfo);
-LVN_API void                        lvnCmdEndRenderPass(LvnCommandBuffer* commandBuffer);
+LVN_API void                        lvnCmdBeginRendering(LvnCommandBuffer* commandBuffer, LvnRenderingInfo* renderingInfo);
+LVN_API void                        lvnCmdEndRendering(LvnCommandBuffer* commandBuffer);
 LVN_API void                        lvnCmdBindPipeline(LvnCommandBuffer* commandBuffer, LvnPipeline* pipeline);
 LVN_API void                        lvnCmdBindVertexBuffer(LvnCommandBuffer* commandBuffer, uint32_t firstBinding, uint32_t bindingCount, LvnBuffer** pBuffers, uint64_t* pOffsets);
 LVN_API void                        lvnCmdBindIndexBuffer(LvnCommandBuffer* commandBuffer, LvnBuffer* buffer, uint64_t offset);

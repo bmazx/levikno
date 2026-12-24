@@ -44,8 +44,6 @@ static LvnResult lvn_setCustomGraphicsContextPfn(LvnGraphicsContext* graphicsctx
     graphicsctx->implDestroySurface = createInfo->gctxFuncs->destroySurface;
     graphicsctx->implCreateSwapchain = createInfo->gctxFuncs->createSwapchain;
     graphicsctx->implDestroySwapchain = createInfo->gctxFuncs->destroySwapchain;
-    graphicsctx->implCreateRenderPass = createInfo->gctxFuncs->createRenderPass;
-    graphicsctx->implDestroyRenderPass = createInfo->gctxFuncs->destroyRenderPass;
     graphicsctx->implCreateFramebuffer = createInfo->gctxFuncs->createFramebuffer;
     graphicsctx->implDestroyFramebuffer = createInfo->gctxFuncs->destroyFramebuffer;
     graphicsctx->implCreateShader = createInfo->gctxFuncs->createShader;
@@ -83,8 +81,8 @@ static LvnResult lvn_setCustomGraphicsContextPfn(LvnGraphicsContext* graphicsctx
     graphicsctx->implBufferUpdate = createInfo->gctxFuncs->bufferUpdate;
     graphicsctx->implBeginCommandBuffer = createInfo->gctxFuncs->beginCommandBuffer;
     graphicsctx->implEndCommandBuffer = createInfo->gctxFuncs->endCommandBuffer;
-    graphicsctx->implCmdBeginRenderPass = createInfo->gctxFuncs->cmdBeginRenderPass;
-    graphicsctx->implCmdEndRenderPass = createInfo->gctxFuncs->cmdEndRenderPass;
+    graphicsctx->implCmdBeginRendering = createInfo->gctxFuncs->cmdBeginRendering;
+    graphicsctx->implCmdEndRendering = createInfo->gctxFuncs->cmdEndRendering;
     graphicsctx->implCmdBindPipeline = createInfo->gctxFuncs->cmdBindPipeline;
     graphicsctx->implCmdBindVertexBuffer = createInfo->gctxFuncs->cmdBindVertexBuffer;
     graphicsctx->implCmdBindIndexBuffer = createInfo->gctxFuncs->cmdBindIndexBuffer;
@@ -173,8 +171,6 @@ LvnResult lvnCreateGraphicsContext(struct LvnContext* ctx, LvnGraphicsContext** 
         !gctxPtr->implDestroySurface ||
         !gctxPtr->implCreateSwapchain ||
         !gctxPtr->implDestroySwapchain ||
-        !gctxPtr->implCreateRenderPass ||
-        !gctxPtr->implDestroyRenderPass ||
         !gctxPtr->implCreateFramebuffer ||
         !gctxPtr->implDestroyFramebuffer ||
         !gctxPtr->implCreateShader ||
@@ -212,8 +208,8 @@ LvnResult lvnCreateGraphicsContext(struct LvnContext* ctx, LvnGraphicsContext** 
         !gctxPtr->implBufferUpdate ||
         !gctxPtr->implBeginCommandBuffer ||
         !gctxPtr->implEndCommandBuffer ||
-        !gctxPtr->implCmdBeginRenderPass ||
-        !gctxPtr->implCmdEndRenderPass ||
+        !gctxPtr->implCmdBeginRendering ||
+        !gctxPtr->implCmdEndRendering ||
         !gctxPtr->implCmdBindPipeline ||
         !gctxPtr->implCmdBindVertexBuffer ||
         !gctxPtr->implCmdBindIndexBuffer ||
@@ -370,108 +366,6 @@ void lvnDestroySwapchain(LvnSwapchain* swapchain)
     const LvnGraphicsContext* graphicsctx = swapchain->graphicsctx;
     graphicsctx->implDestroySwapchain(swapchain);
     lvn_free(swapchain);
-}
-
-LvnResult lvnCreateRenderPass(const LvnGraphicsContext* graphicsctx, LvnRenderPass** renderpass, const LvnRenderPassCreateInfo* createInfo)
-{
-    LVN_ASSERT(graphicsctx && renderpass && createInfo, "graphicsctx, renderpass, and createInfo cannot be null");
-
-    if (createInfo->colorAttachmentCount > 0 && !createInfo->pColorAttachments)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
-                      "failed to create renderpass at (%p), createInfo->colorAttachmentCount is greater than zero (%u) but createInfo->pColorAttachments is null",
-                      renderpass, createInfo->colorAttachmentCount);
-        return Lvn_Result_Failure;
-    }
-    if (createInfo->colorAttachmentCount == 0 && !createInfo->depthStencilAttachment)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
-                      "failed to create renderpass at (%p), createInfo->colorAttachmentCount is zero and createInfo->depthStencilAttachment is null; cannot create renderpass with no attachments",
-                      renderpass);
-        return Lvn_Result_Failure;
-    }
-
-    for (uint32_t i = 0; i < createInfo->colorAttachmentCount; i++)
-    {
-        if (createInfo->pColorAttachments[i].samples != Lvn_SampleCountFlag_1_Bit && !createInfo->pColorAttachments[i].resolveAttachment)
-        {
-            LVN_LOG_WARN(graphicsctx->coreLogger,
-                          "when creating renderpass at (%p), createInfo->pColorAttachments[%u] has multisampled count but does not have a resolve attachment",
-                          renderpass, i);
-        }
-        if (createInfo->pColorAttachments[i].resolveAttachment)
-        {
-            if (createInfo->pColorAttachments[i].format != createInfo->pColorAttachments[i].resolveAttachment->format)
-            {
-                LVN_LOG_ERROR(graphicsctx->coreLogger,
-                              "failed to create renderpass at (%p), createInfo->pColorAttachments[%u].format does not have the same format to createInfo->pColorAttachments.resolveAttachment->format; the formats of the color attachment and resolve attachment must be the same",
-                              renderpass, i);
-                return Lvn_Result_Failure;
-            }
-        }
-        if (createInfo->pColorAttachments[i].samples != createInfo->pColorAttachments[(i + 1) % createInfo->colorAttachmentCount].samples)
-        {
-            LVN_LOG_ERROR(graphicsctx->coreLogger,
-                          "failed to create renderpass at (%p), misaligned sample count, all color attachments must have the same sample count, createInfo->pColorAttachments[%u] and createInfo->pColorAttachments[%u]",
-                          renderpass, i, (i + 1) % createInfo->colorAttachmentCount);
-            return Lvn_Result_Failure;
-        }
-        if (createInfo->depthStencilAttachment)
-        {
-            if (createInfo->pColorAttachments[i].samples != createInfo->depthStencilAttachment->samples)
-            {
-                LVN_LOG_ERROR(graphicsctx->coreLogger,
-                              "failed to create renderpass at (%p), createInfo->pColorAttachments[%u].samples does not have the same sample count to createInfo->depthStencilAttachment->samples; the depthStencilAttachment must have the same sample count to the color attachments",
-                              renderpass, i);
-                return Lvn_Result_Failure;
-            }
-        }
-    }
-
-    LvnResult errResult = Lvn_Result_Failure;
-    *renderpass = NULL;
-
-    *renderpass = (LvnRenderPass*) lvn_calloc(sizeof(LvnRenderPass));
-    if (!*renderpass)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
-                      "failed to allocate memory for renderpass at %p",
-                      renderpass);
-        errResult = Lvn_Result_OutOfMemory;
-        goto fail_cleanup;
-    }
-
-    LvnRenderPass* renderpassPtr = *renderpass;
-    renderpassPtr->graphicsctx = graphicsctx;
-
-    // create api renderpass
-    LvnResult result = graphicsctx->implCreateRenderPass(graphicsctx, *renderpass, createInfo);
-    if (result != Lvn_Result_Success)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
-                      "failed to create renderpass at %p",
-                      renderpass);
-        errResult = result;
-        goto fail_cleanup;
-    }
-
-    return Lvn_Result_Success;
-
-fail_cleanup:
-    if (*renderpass)
-    {
-        lvn_free(*renderpass);
-        *renderpass = NULL;
-    }
-    return errResult;
-}
-
-void lvnDestroyRenderPass(LvnRenderPass* renderpass)
-{
-    if (!renderpass) { return; }
-    const LvnGraphicsContext* graphicsctx = renderpass->graphicsctx;
-    graphicsctx->implDestroyRenderPass(renderpass);
-    lvn_free(renderpass);
 }
 
 LvnResult lvnCreateFramebuffer(const LvnGraphicsContext* graphicsctx, LvnFramebuffer** framebuffer, const LvnFramebufferCreateInfo* createInfo)
@@ -1259,18 +1153,18 @@ void lvnEndCommandBuffer(LvnCommandBuffer* commandBuffer)
     graphicsctx->implEndCommandBuffer(commandBuffer);
 }
 
-void lvnCmdBeginRenderPass(LvnCommandBuffer* commandBuffer, LvnRenderPassBeginInfo* beginInfo)
+void lvnCmdBeginRendering(LvnCommandBuffer* commandBuffer, LvnRenderingInfo* renderingInfo)
 {
     LVN_ASSERT(commandBuffer, "commandBuffer cannot be null");
     const LvnGraphicsContext* graphicsctx = commandBuffer->graphicsctx;
-    graphicsctx->implCmdBeginRenderPass(commandBuffer, beginInfo);
+    graphicsctx->implCmdBeginRendering(commandBuffer, renderingInfo);
 }
 
-void lvnCmdEndRenderPass(LvnCommandBuffer* commandBuffer)
+void lvnCmdEndRendering(LvnCommandBuffer* commandBuffer)
 {
     LVN_ASSERT(commandBuffer, "commandBuffer cannot be null");
     const LvnGraphicsContext* graphicsctx = commandBuffer->graphicsctx;
-    graphicsctx->implCmdEndRenderPass(commandBuffer);
+    graphicsctx->implCmdEndRendering(commandBuffer);
 }
 
 void lvnCmdBindPipeline(LvnCommandBuffer* commandBuffer, LvnPipeline* pipeline)

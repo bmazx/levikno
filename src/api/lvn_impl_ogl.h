@@ -597,14 +597,14 @@ typedef struct LvnOglCmdHeader
     uint32_t            size;
 } LvnOglCmdHeader;
 
-typedef struct LvnOglCmdBuffBeginRenderPassData
+typedef struct LvnOglCmdBuffBeginRenderingData
 {
     LvnOglCmdHeader                    header;
     LvnCommandBuffer*                  commandBuffer;
-    LvnRenderPassBeginInfo             beginInfo;
+    LvnRenderingInfo                   renderingInfo;
 } LvnOglCmdBuffBeginRenderPassData;
 
-typedef struct LvnOglCmdBuffEndRenderPassData
+typedef struct LvnOglCmdBuffEndRenderingData
 {
     LvnOglCmdHeader      header;
     LvnCommandBuffer*    commandBuffer;
@@ -802,8 +802,6 @@ LvnResult         lvnImplOglCreateSurface(const LvnGraphicsContext* graphicsctx,
 void              lvnImplOglDestroySurface(LvnSurface* surface);
 LvnResult         lvnImplOglCreateSwapchain(const LvnGraphicsContext* graphicsctx, LvnSwapchain* swapchain, const LvnSwapchainCreateInfo* createInfo);
 void              lvnImplOglDestroySwapchain(LvnSwapchain* swapchain);
-LvnResult         lvnImplOglCreateRenderPass(const LvnGraphicsContext* graphicsctx, LvnRenderPass* renderpass, const LvnRenderPassCreateInfo* createInfo);
-void              lvnImplOglDestroyRenderPass(LvnRenderPass* renderpass);
 LvnResult         lvnImplOglCreateFramebuffer(const LvnGraphicsContext* graphicsctx, LvnFramebuffer* framebuffer, const LvnFramebufferCreateInfo* createInfo);
 void              lvnImplOglDestroyFramebuffer(LvnFramebuffer* framebuffer);
 LvnResult         lvnImplOglCreateShader(const LvnGraphicsContext* graphicsctx, LvnShader* shader, const LvnShaderCreateInfo* createInfo);
@@ -847,8 +845,8 @@ void              lvnImplOglBufferUpdate(LvnBuffer* buffer, void* data, uint64_t
 
 void              lvnImplOglBeginCommandBuffer(LvnCommandBuffer* commandBuffer);
 void              lvnImplOglEndCommandBuffer(LvnCommandBuffer* commandBuffer);
-void              lvnImplOglCmdBeginRenderPass(LvnCommandBuffer* commandBuffer, LvnRenderPassBeginInfo* beginInfo);
-void              lvnImplOglCmdEndRenderPass(LvnCommandBuffer* commandBuffer);
+void              lvnImplOglCmdBeginRendering(LvnCommandBuffer* commandBuffer, LvnRenderingInfo* renderingInfo);
+void              lvnImplOglCmdEndRendering(LvnCommandBuffer* commandBuffer);
 void              lvnImplOglCmdBindPipeline(LvnCommandBuffer* commandBuffer, LvnPipeline* pipeline);
 void              lvnImplOglCmdBindVertexBuffer(LvnCommandBuffer* commandBuffer, uint32_t firstBinding, uint32_t bindingCount, LvnBuffer** pBuffers, uint64_t* pOffsets);
 void              lvnImplOglCmdBindIndexBuffer(LvnCommandBuffer* commandBuffer, LvnBuffer* buffer, uint64_t offset);

@@ -111,34 +111,6 @@ void* customRealloc(void* ptr, size_t size, void* userData)
     return newptr;
 }
 
-void resizeFramebuffers(const LvnGraphicsContext* graphicsctx, LvnSwapchain* swapchain, LvnRenderPass* renderPass, LvnFramebuffer*** swapchainFramebuffers, uint32_t frameBufferCount, uint32_t width, uint32_t height)
-{
-    for (uint32_t i = 0; i < frameBufferCount; i++)
-    {
-        lvnDestroyFramebuffer((*swapchainFramebuffers)[i]);
-    }
-    free(*swapchainFramebuffers);
-
-    uint32_t imageCount = lvnSwapchainGetImageCount(swapchain);
-
-    *swapchainFramebuffers = (LvnFramebuffer**) malloc(imageCount * sizeof(LvnFramebuffer*));
-
-    for (uint32_t i = 0; i < imageCount; i++)
-    {
-        LvnTexture* swapchainImage = lvnSwapchainGetImage(swapchain, i);
-        LvnFramebufferCreateInfo framebufferCreateInfo = {
-            .renderPass = renderPass,
-            .colorAttachmentCount = 1,
-            .pColorAttachments = &swapchainImage,
-            .depthStencilAttachment = lvnSwapchainGetDepthImage(swapchain),
-            .width = width,
-            .height = height,
-        };
-
-        lvnCreateFramebuffer(graphicsctx, &(*swapchainFramebuffers)[i], &framebufferCreateInfo);
-    }
-}
-
 void resizeSemaphores(const LvnGraphicsContext* graphicsctx, LvnSwapchain* swapchain, LvnSemaphore*** pSemaphores, uint32_t oldImageCount)
 {
     uint32_t newImageCount = lvnSwapchainGetImageCount(swapchain);
@@ -209,7 +181,7 @@ int main(int argc, char** argv)
     pd.nwh = (void*)nativeWindow;
 
     LvnGraphicsContextCreateInfo graphicsCreateInfo = {0};
-    graphicsCreateInfo.graphicsapi = Lvn_GraphicsApi_Opengl;
+    graphicsCreateInfo.graphicsapi = Lvn_GraphicsApi_Vulkan;
     graphicsCreateInfo.presentationModeFlags = Lvn_PresentationModeFlag_Headless | Lvn_PresentationModeFlag_Surface;
     graphicsCreateInfo.platformData = &pd;
     graphicsCreateInfo.enableGraphicsApiDebugLogging = true;
@@ -274,55 +246,11 @@ int main(int argc, char** argv)
     LvnSwapchain* swapchain;
     lvnCreateSwapchain(graphicsctx, &swapchain, &swapchainCreateInfo);
 
-    LvnColorAttachment colorAttachment = {
-        .usage = Lvn_AttachmentUsage_PresentSrc,
-        .format = selFormat,
-        .samples = Lvn_SampleCountFlag_1_Bit,
-        .loadOp = Lvn_AttachmentLoadOp_Clear,
-        .storeOp = Lvn_AttachmentStoreOp_Store,
-    };
-
-    LvnDepthStencilAttachment depthAttachment = {
-        .samples = Lvn_SampleCountFlag_1_Bit,
-        .format = supportedDepthFormat,
-        .loadOp = Lvn_AttachmentLoadOp_Clear,
-        .storeOp = Lvn_AttachmentStoreOp_Store,
-        .stencilLoadOp = Lvn_AttachmentLoadOp_Clear,
-        .stencilStoreOp = Lvn_AttachmentStoreOp_Store,
-    };
-
-    LvnRenderPassCreateInfo renderPassCreateInfo = {
-        .pColorAttachments = &colorAttachment,
-        .colorAttachmentCount = 1,
-        .depthStencilAttachment = &depthAttachment,
-    };
-
-    LvnRenderPass* renderPass;
-    lvnCreateRenderPass(graphicsctx, &renderPass, &renderPassCreateInfo);
-
     uint32_t imageCount = lvnSwapchainGetImageCount(swapchain);
     LvnExtent2D extent = lvnSwapchainGetExtent(swapchain);
 
-    // framebuffer
-    LvnFramebuffer** swapchainFramebuffers = (LvnFramebuffer**) malloc(imageCount * sizeof(LvnFramebuffer*));
-
-    for (uint32_t i = 0; i < imageCount; i++)
-    {
-        LvnTexture* swapchainImage = lvnSwapchainGetImage(swapchain, i);
-        LvnFramebufferCreateInfo framebufferCreateInfo = {
-            .renderPass = renderPass,
-            .colorAttachmentCount = 1,
-            .pColorAttachments = &swapchainImage,
-            .depthStencilAttachment = lvnSwapchainGetDepthImage(swapchain),
-            .width = extent.width,
-            .height = extent.height,
-        };
-
-        lvnCreateFramebuffer(graphicsctx, &swapchainFramebuffers[i], &framebufferCreateInfo);
-    }
-
-    LvnFile vertfile = lvnLoadFileSrc("res/shaders/gl.vert.glsl");
-    LvnFile fragfile = lvnLoadFileSrc("res/shaders/gl.frag.glsl");
+    LvnFile vertfile = lvnLoadFileSrc("res/shaders/vk.vert.glsl");
+    LvnFile fragfile = lvnLoadFileSrc("res/shaders/vk.frag.glsl");
 
     LvnShaderCreateInfo vertShCreateInfo = {0};
     vertShCreateInfo.pCode = vertfile.data;
@@ -407,17 +335,22 @@ int main(int argc, char** argv)
         vertShader, fragShader,
     };
 
-    LvnPipelineCreateInfo pipelineCreateInfo = {0};
-    pipelineCreateInfo.pipelineFixedFunctions = &pipelineFixedFuncs;
-    pipelineCreateInfo.pVertexAttributes = attributes;
-    pipelineCreateInfo.vertexAttributeCount = LVN_ARRAY_LEN(attributes);
-    pipelineCreateInfo.pVertexBindingDescriptions = &vertexBindingDescription;
-    pipelineCreateInfo.vertexBindingDescriptionCount = 1;
-    pipelineCreateInfo.pDescriptorLayouts = &descriptorLayout;
-    pipelineCreateInfo.descriptorLayoutCount = 1;
-    pipelineCreateInfo.pShaderStages = shaderStages;
-    pipelineCreateInfo.stageCount = LVN_ARRAY_LEN(shaderStages);
-    pipelineCreateInfo.renderPass = renderPass;
+    LvnFormat colorAttachmentFormat = lvnSwapchainGetFormat(swapchain);
+
+    LvnPipelineCreateInfo pipelineCreateInfo = {
+        .pipelineFixedFunctions = &pipelineFixedFuncs,
+        .pVertexAttributes = attributes,
+        .vertexAttributeCount = LVN_ARRAY_LEN(attributes),
+        .pVertexBindingDescriptions = &vertexBindingDescription,
+        .vertexBindingDescriptionCount = 1,
+        .pDescriptorLayouts = &descriptorLayout,
+        .descriptorLayoutCount = 1,
+        .pShaderStages = shaderStages,
+        .stageCount = LVN_ARRAY_LEN(shaderStages),
+        .colorAttachmentCount = 1,
+        .pColorAttachmentFormats = &colorAttachmentFormat,
+        .depthAttachmentFormat = supportedDepthFormat,
+    };
 
     LvnPipeline* pipeline;
     lvnCreatePipeline(graphicsctx, &pipeline, &pipelineCreateInfo);
@@ -556,7 +489,7 @@ int main(int argc, char** argv)
         // uniform buffer
         LvnMat4 proj;
         lvn_perspectiveRHZO(proj, lvn_rad(60.0f), aspect, 0.01f, 1000.0f);
-        //proj[1][1] *= -1;
+        proj[1][1] *= -1;
         LvnMat4 view;
         lvn_lookAtRH(view, (LvnVec3){0.0f, 2.0f, 2.0f}, (LvnVec3){0.0f, 0.0f, 0.0f}, (LvnVec3){0.0f, 1.0f, 0.0f});
         LvnMat4 model;
@@ -583,7 +516,6 @@ int main(int argc, char** argv)
             glfwGetFramebufferSize(window, &width, &height);
             lvnSwapchainResize(swapchain, width, height);
             extent = lvnSwapchainGetExtent(swapchain);
-            resizeFramebuffers(graphicsctx, swapchain, renderPass, &swapchainFramebuffers, imageCount, extent.width, extent.height);
             resizeSemaphores(graphicsctx, swapchain, &renderFinishedSemaphores, imageCount);
             imageCount = lvnSwapchainGetImageCount(swapchain);
             continue;
@@ -596,19 +528,28 @@ int main(int argc, char** argv)
 
         lvnBeginCommandBuffer(cmdBuff);
 
-        LvnClearColorValue clearValues[] = {{{ 0.0f, 0.1f, 0.2f, 1.0f }}};
-        LvnClearDepthStencilValue depthValue = { 1.0f, 0 };
-
-        LvnRenderPassBeginInfo beginInfo = {
-            .renderPass = renderPass,
-            .framebuffer = swapchainFramebuffers[imageIndex],
-            .renderArea = {extent, {0, 0}},
-            .clearColorValueCount = 1,
-            .pClearColorValues = clearValues,
-            .clearDepthStencilValue = depthValue,
+        LvnRenderingAttachmentInfo colorAttachmentInfo = {
+            .image = lvnSwapchainGetImage(swapchain, imageIndex),
+            .loadOp = Lvn_AttachmentLoadOp_Clear,
+            .storeOp = Lvn_AttachmentStoreOp_Store,
+            .clearValue = {{{ 0.0f, 0.1f, 0.2f, 1.0f }}},
         };
 
-        lvnCmdBeginRenderPass(cmdBuff, &beginInfo);
+        LvnRenderingAttachmentInfo depthAttachmentInfo = {
+            .image = lvnSwapchainGetDepthImage(swapchain),
+            .loadOp = Lvn_AttachmentLoadOp_Clear,
+            .storeOp = Lvn_AttachmentStoreOp_Store,
+            .clearValue.depthStencil = {1.0f, 0},
+        };
+
+        LvnRenderingInfo renderInfo = {
+            .renderArea = {extent, {0, 0}},
+            .colorAttachmentCount = 1,
+            .pColorAttachments = &colorAttachmentInfo,
+            .depthAttachment = &depthAttachmentInfo,
+        };
+
+        lvnCmdBeginRendering(cmdBuff, &renderInfo);
 
         lvnCmdBindPipeline(cmdBuff, pipeline);
 
@@ -638,7 +579,7 @@ int main(int argc, char** argv)
 
         lvnCmdDraw(cmdBuff, LVN_ARRAY_LEN(s_Vertices), 1, 0, 0);
 
-        lvnCmdEndRenderPass(cmdBuff);
+        lvnCmdEndRendering(cmdBuff);
         lvnEndCommandBuffer(cmdBuff);
 
         LvnSubmitInfo submitInfo = {
@@ -666,7 +607,6 @@ int main(int argc, char** argv)
             glfwGetFramebufferSize(window, &width, &height);
             lvnSwapchainResize(swapchain, width, height);
             extent = lvnSwapchainGetExtent(swapchain);
-            resizeFramebuffers(graphicsctx, swapchain, renderPass, &swapchainFramebuffers, imageCount, extent.width, extent.height);
             resizeSemaphores(graphicsctx, swapchain, &renderFinishedSemaphores, imageCount);
             imageCount = lvnSwapchainGetImageCount(swapchain);
             winData.framebufferResized = false;
@@ -691,9 +631,6 @@ int main(int argc, char** argv)
     free(renderFinishedSemaphores);
     lvnDestroyPipeline(pipeline);
 
-    for (uint32_t i = 0; i < imageCount; i++)
-        lvnDestroyFramebuffer(swapchainFramebuffers[i]);
-    lvnDestroyRenderPass(renderPass);
     lvnDestroySwapchain(swapchain);
     lvnDestroyGraphicsContext(graphicsctx);
 

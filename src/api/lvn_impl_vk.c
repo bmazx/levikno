@@ -35,16 +35,11 @@ static const char* s_LvnVkValidationLayers[] =
     "VK_LAYER_KHRONOS_validation",
 };
 
-static const char* s_LvnVkDeviceExtensions[] =
-{
-    VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME,
-};
-
 static PFN_vkVoidFunction          lvn_getVulkanCreateSurfaceProcAddr(const LvnVulkanBackends* vkBackends);
 static LvnResult                   lvn_createPlatformSurface(const LvnVulkanBackends* vkBackends, VkSurfaceKHR* surface, const LvnPlatformData* platformData);
 static LvnVkQueueFamilyIndices     lvn_findQueueFamilies(const LvnVulkanBackends* vkBackends, VkPhysicalDevice device, VkSurfaceKHR surface, LvnResult* result);
-static bool                        lvn_checkDeviceExtensionSupport(const LvnVulkanBackends* vkBackends, VkPhysicalDevice device, const char** requiredExtensions, uint32_t requiredExtensionCount, LvnResult* result);
-static VkPhysicalDevice            lvn_getBestPhysicalDevice(const LvnVulkanBackends* vkBackends, VkSurfaceKHR surface, LvnResult* result);
+static bool                        lvn_checkDeviceExtensionSupport(const LvnVulkanBackends* vkBackends, VkPhysicalDevice device, const char** pRequiredExtensions, uint32_t requiredExtensionCount, LvnResult* result);
+static VkPhysicalDevice            lvn_getBestPhysicalDevice(const LvnVulkanBackends* vkBackends, VkSurfaceKHR surface, const char** pRequiredExtensions, uint32_t requiredExtensionCount, LvnResult* result);
 static LvnResult                   lvn_createSwapchainData(const LvnVulkanBackends* vkBackends, LvnVkSwapchainData* swapchainData, const LvnVkSwapChainCreateInfo* createInfo);
 static void                        lvn_cleanSwapchainData(const LvnVulkanBackends* vkBackends, LvnVkSwapchainData* swapchainData);
 static VkShaderStageFlagBits       lvn_getVkShaderStageEnum(LvnShaderStageFlagBits stage);
@@ -61,8 +56,8 @@ static VkBlendOp                   lvn_getVkBlendOperationEnum(LvnColorBlendOper
 static VkCompareOp                 lvn_getVkCompareOpEnum(LvnCompareOperation compare);
 static VkStencilOp                 lvn_getVkStencilOpEnum(LvnStencilOperation stencilOp);
 static VkLogicOp                   lvn_getVkLogicOpEnum(LvnLogicOperation logicOp);
-static VkAttachmentLoadOp          lvn_getVkAttackmentLoadOpEnum(LvnAttachmentLoadOp loadOp);
-static VkAttachmentStoreOp         lvn_getVkAttackmentStoreOpEnum(LvnAttachmentStoreOp storeOp);
+static VkAttachmentLoadOp          lvn_getVkAttachmentLoadOpEnum(LvnAttachmentLoadOp loadOp);
+static VkAttachmentStoreOp         lvn_getVkAttachmentStoreOpEnum(LvnAttachmentStoreOp storeOp);
 static VkFormat                    lvn_getVkFormatEnum(LvnFormat format);
 static VkPresentModeKHR            lvn_getVkPresentModeEnum(LvnPresentMode presentMode);
 static VkFilter                    lvn_getVkTextureFilterEnum(LvnTextureFilter filter);
@@ -71,8 +66,10 @@ static VkBufferUsageFlags          lvn_getVkBufferUsageFlagsEnum(LvnBufferTypeFl
 static LvnFormat                   lvn_getLvnFormatEnum(VkFormat format);
 static LvnPresentMode              lvn_getLvnPresentModeEnum(VkPresentModeKHR presentMode);
 static uint32_t                    lvn_getChannelWidthBytes(LvnFormat format);
+static VkImageAspectFlags          lvn_getImageAspectFlags(VkFormat format);
 static VkFormat                    lvn_findSupportedFormat(const LvnVulkanBackends* vkBackends, const VkFormat* candidates, uint32_t count, VkImageTiling tiling, VkFormatFeatureFlags features);
 static void                        lvn_transitionImageLayout(const LvnVulkanBackends* vkBackends, VkImage image, VkFormat format, VkImageLayout oldLayout, VkImageLayout newLayout, uint32_t layerCount);
+static void                        lvn_transitionImageLayoutCmdBuff( const LvnVulkanBackends* vkBackends, VkCommandBuffer commandBuffer, VkImage image, VkPipelineStageFlags srcStageMask, VkPipelineStageFlags dstStageMask, VkAccessFlags srcAccessMask, VkAccessFlags dstAccessMask, VkImageLayout oldLayout, VkImageLayout newLayout, const VkImageSubresourceRange subresourceRange);
 static LvnResult                   lvn_createBuffer(const LvnVulkanBackends* vkBackends, VkBuffer* buffer, VmaAllocation* bufferMemory, VkDeviceSize size, VkBufferUsageFlags usage, VmaMemoryUsage memUsage);
 static void                        lvn_copyBuffer(const LvnVulkanBackends* vkBackends, VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size, VkDeviceSize srcOffset, VkDeviceSize dstOffset);
 static LvnResult                   lvn_createImage(const LvnVulkanBackends* vkBackends, VkImage* image, VmaAllocation* imageMemory, uint32_t width, uint32_t height, VkFormat format, VkImageTiling tiling, VkImageUsageFlags usage, VkSampleCountFlagBits samples, VmaMemoryUsage memUsage);
@@ -238,13 +235,13 @@ fail_cleanup:
 static bool lvn_checkDeviceExtensionSupport(
     const LvnVulkanBackends* vkBackends,
     VkPhysicalDevice physicalDevice,
-    const char** requiredExtensions,
+    const char** pRequiredExtensions,
     uint32_t requiredExtensionCount,
     LvnResult* result)
 {
     LVN_ASSERT(vkBackends && physicalDevice, "vkBackends and physicalDevice cannot be null");
 
-    if (!requiredExtensions || !requiredExtensionCount)
+    if (!pRequiredExtensions || !requiredExtensionCount)
         return true;
 
     VkExtensionProperties* extensions = NULL;
@@ -268,7 +265,7 @@ static bool lvn_checkDeviceExtensionSupport(
         bool extensionFound = false;
         for (uint32_t j = 0; j < extensionCount; j++)
         {
-            if (!strcmp(requiredExtensions[i], extensions[j].extensionName))
+            if (strcmp(pRequiredExtensions[i], extensions[j].extensionName) == 0)
             {
                 extensionFound = true;
                 break;
@@ -276,10 +273,7 @@ static bool lvn_checkDeviceExtensionSupport(
         }
 
         if (!extensionFound)
-        {
-            LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to find required device extension: %s", requiredExtensions[i]);
             goto fail_cleanup;
-        }
     }
 
     lvn_free(extensions);
@@ -295,12 +289,16 @@ fail_cleanup:
     return false;
 }
 
-static VkPhysicalDevice lvn_getBestPhysicalDevice(const LvnVulkanBackends* vkBackends, VkSurfaceKHR surface, LvnResult* result)
+static VkPhysicalDevice lvn_getBestPhysicalDevice(
+    const LvnVulkanBackends* vkBackends,
+    VkSurfaceKHR surface,
+    const char** pRequiredExtensions,
+    uint32_t requiredExtensionCount,
+    LvnResult* result)
 {
     LVN_ASSERT(vkBackends, "vkBackends and physicalDevice cannot be null");
 
     VkPhysicalDevice* physicalDevices = NULL;
-    const char** requiredExtensions = NULL;
     VkPhysicalDevice bestDevice = VK_NULL_HANDLE;
     LvnResult errResult = Lvn_Result_Failure;
 
@@ -317,22 +315,6 @@ static VkPhysicalDevice lvn_getBestPhysicalDevice(const LvnVulkanBackends* vkBac
 
     vkBackends->vkEnumeratePhysicalDevices(vkBackends->instance, &physicalDeviceCount, physicalDevices);
 
-    uint32_t requiredExtensionCount = LVN_ARRAY_LEN(s_LvnVkDeviceExtensions);
-    requiredExtensions = lvn_calloc((requiredExtensionCount + 1) * sizeof(const char*)); // reserve one extra index for surface extension support
-    if (!requiredExtensions)
-    {
-        LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger,
-                      "[vulkan] failed to allocate memory for required extensions array for finding best physical device");
-        errResult = Lvn_Result_OutOfMemory;
-        goto fail_cleanup;
-    }
-
-    memcpy(requiredExtensions, s_LvnVkDeviceExtensions, requiredExtensionCount * sizeof(const char*));
-
-    // get device extensions for surface present support
-    if (surface)
-        requiredExtensions[requiredExtensionCount++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
-
     uint32_t bestScore = 0;
 
     for (uint32_t i = 0; i < physicalDeviceCount; i++)
@@ -346,7 +328,7 @@ static VkPhysicalDevice lvn_getBestPhysicalDevice(const LvnVulkanBackends* vkBac
             continue;
 
         // check device extension support
-        if (!lvn_checkDeviceExtensionSupport(vkBackends, physicalDevice, requiredExtensions, requiredExtensionCount, NULL))
+        if (!lvn_checkDeviceExtensionSupport(vkBackends, physicalDevice, pRequiredExtensions, requiredExtensionCount, NULL))
             continue;
 
         VkPhysicalDeviceProperties deviceProperties;
@@ -376,8 +358,6 @@ static VkPhysicalDevice lvn_getBestPhysicalDevice(const LvnVulkanBackends* vkBac
 fail_cleanup:
     if (physicalDevices)
         lvn_free(physicalDevices);
-    if (requiredExtensions)
-        lvn_free(requiredExtensions);
 
     if (result)
         *result = errResult;
@@ -494,11 +474,11 @@ static LvnResult lvn_createSwapchainData(const LvnVulkanBackends* vkBackends, Lv
 
     // get swapchain images
     vkBackends->vkGetSwapchainImagesKHR(vkBackends->device, swapchain, &swapchainImageCount, NULL);
-    swapchainImages = lvn_calloc(swapchainImageCount * sizeof(VkImage));
+    swapchainImages = (VkImage*) lvn_calloc(swapchainImageCount * sizeof(VkImage));
     vkBackends->vkGetSwapchainImagesKHR(vkBackends->device, swapchain, &swapchainImageCount, swapchainImages);
 
     // get swapchain image views
-    swapchainImageViews = lvn_calloc(swapchainImageCount * sizeof(VkImageView));
+    swapchainImageViews = (VkImageView*) lvn_calloc(swapchainImageCount * sizeof(VkImageView));
     for (uint32_t i = 0; i < swapchainImageCount; i++)
     {
         VkImageViewCreateInfo imageViewCreateInfo = {0};
@@ -860,7 +840,7 @@ static VkLogicOp lvn_getVkLogicOpEnum(LvnLogicOperation logicOp)
     return VK_LOGIC_OP_CLEAR;
 }
 
-static VkAttachmentLoadOp lvn_getVkAttackmentLoadOpEnum(LvnAttachmentLoadOp loadOp)
+static VkAttachmentLoadOp lvn_getVkAttachmentLoadOpEnum(LvnAttachmentLoadOp loadOp)
 {
     switch (loadOp)
     {
@@ -874,7 +854,7 @@ static VkAttachmentLoadOp lvn_getVkAttackmentLoadOpEnum(LvnAttachmentLoadOp load
     return VK_ATTACHMENT_LOAD_OP_LOAD;
 }
 
-static VkAttachmentStoreOp lvn_getVkAttackmentStoreOpEnum(LvnAttachmentStoreOp storeOp)
+static VkAttachmentStoreOp lvn_getVkAttachmentStoreOpEnum(LvnAttachmentStoreOp storeOp)
 {
     switch (storeOp)
     {
@@ -897,7 +877,7 @@ static VkImageLayout lvn_getVkImageLayoutEnumUsage(LvnAttachmentUsage usage)
         case LVN_ATTACHMENTUSAGE_ENUM_MAX: { break; }
     }
 
-    LVN_ASSERT(false, "invalid attachment usage (VkImageLayout) enum");
+    LVN_ASSERT(false, "invalid attachment usage enum");
     return VK_IMAGE_LAYOUT_UNDEFINED;
 }
 
@@ -1103,6 +1083,28 @@ static uint32_t lvn_getChannelWidthBytes(LvnFormat format)
     return 0;
 }
 
+static VkImageAspectFlags lvn_getImageAspectFlags(VkFormat format)
+{
+    switch (format)
+    {
+        // depth
+        case VK_FORMAT_D16_UNORM:
+        case VK_FORMAT_X8_D24_UNORM_PACK32:
+        case VK_FORMAT_D32_SFLOAT:
+            return VK_IMAGE_ASPECT_DEPTH_BIT;
+        // stencil
+        case VK_FORMAT_S8_UINT:
+            return VK_IMAGE_ASPECT_STENCIL_BIT;
+        // depth + stencil
+        case VK_FORMAT_D16_UNORM_S8_UINT:
+        case VK_FORMAT_D24_UNORM_S8_UINT:
+        case VK_FORMAT_D32_SFLOAT_S8_UINT:
+            return VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+        default:
+            return 0;
+    }
+}
+
 static VkFormat lvn_findSupportedFormat(
     const LvnVulkanBackends* vkBackends,
     const VkFormat* candidates,
@@ -1224,6 +1226,33 @@ static void lvn_transitionImageLayout(
     vkBackends->vkQueueWaitIdle(vkBackends->graphicsQueue);
 
     vkBackends->vkFreeCommandBuffers(vkBackends->device, vkBackends->commandPool, 1, &commandBuffer);
+}
+
+static void lvn_transitionImageLayoutCmdBuff(
+    const LvnVulkanBackends* vkBackends,
+    VkCommandBuffer commandBuffer,
+    VkImage image,
+    VkPipelineStageFlags srcStageMask,
+    VkPipelineStageFlags dstStageMask,
+    VkAccessFlags srcAccessMask,
+    VkAccessFlags dstAccessMask,
+    VkImageLayout oldLayout,
+    VkImageLayout newLayout,
+    const VkImageSubresourceRange subresourceRange)
+{
+    VkImageMemoryBarrier imageMemoryBarrier = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+        .srcAccessMask       = srcAccessMask,
+        .dstAccessMask       = dstAccessMask,
+        .oldLayout           = oldLayout,
+        .newLayout           = newLayout,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .image               = image,
+        .subresourceRange    = subresourceRange,
+    };
+
+    vkBackends->vkCmdPipelineBarrier(commandBuffer, srcStageMask, dstStageMask, 0, 0, NULL, 0, NULL, 1, &imageMemoryBarrier);
 }
 
 static LvnResult lvn_createBuffer(
@@ -1405,6 +1434,7 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
 
     VkExtensionProperties* extensionProps = NULL;
     VkLayerProperties* availableLayers = NULL;
+    LvnArrayList deviceExtensions = {0};
     LvnResult errResult = Lvn_Result_Failure;
 
     LvnVulkanBackends* vkBackends = (LvnVulkanBackends*) lvn_calloc(sizeof(LvnVulkanBackends));
@@ -1452,7 +1482,6 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     vkBackends->vkCreateInstance = (PFN_vkCreateInstance)
         vkBackends->vkGetInstanceProcAddr(NULL, "vkCreateInstance");
 
-
     if (!vkBackends->vkEnumerateInstanceVersion ||
         !vkBackends->vkEnumerateInstanceExtensionProperties ||
         !vkBackends->vkEnumerateInstanceLayerProperties ||
@@ -1463,11 +1492,13 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
         goto fail_cleanup;
     }
 
+    // get vulkan version
+    vkBackends->vkEnumerateInstanceVersion(&vkBackends->instanceVersion);
 
     uint32_t extensionCount = 0;
     const char* extensionNames[LVN_VK_EXTENSION_COUNT] = {0};
 
-    // query vulkan instance exensions for surface support
+    // query vulkan instance exensions
     if (createInfo->presentationModeFlags & Lvn_PresentationModeFlag_Surface)
     {
         uint32_t extensionPropsCount;
@@ -1491,7 +1522,11 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
 
         for (uint32_t i = 0; i < extensionPropsCount; i++)
         {
-            if (strcmp(extensionProps[i].extensionName, "VK_KHR_surface") == 0)
+            if (strcmp(extensionProps[i].extensionName, "VK_KHR_get_physical_device_properties2") == 0)
+                vkBackends->ext.KHR_get_physical_device_properties2 = true;
+
+            // surface extension support
+            else if (strcmp(extensionProps[i].extensionName, "VK_KHR_surface") == 0)
                 vkBackends->ext.KHR_surface = true;
             else if (strcmp(extensionProps[i].extensionName, "VK_KHR_win32_surface") == 0)
                 vkBackends->ext.KHR_win32_surface = true;
@@ -1509,6 +1544,11 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
                 vkBackends->ext.EXT_headless_surface = true;
         }
 
+        if (vkBackends->ext.KHR_get_physical_device_properties2 && vkBackends->instanceVersion < VK_VERSION_1_1)
+        {
+            LVN_ASSERT(extensionCount < LVN_VK_EXTENSION_COUNT, "extension count exceded");
+            extensionNames[extensionCount++] = "VK_KHR_get_physical_device_properties2";
+        }
         if (vkBackends->ext.KHR_surface)
         {
             LVN_ASSERT(extensionCount < LVN_VK_EXTENSION_COUNT, "extension count exceded");
@@ -1602,26 +1642,22 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     debugCreateInfo.pfnUserCallback = lvn_vulkanDebugCallback;
     debugCreateInfo.pUserData = graphicsctx;
 
-    // get vulkan version
-    uint32_t vulkanVersion;
-    vkBackends->vkEnumerateInstanceVersion(&vulkanVersion);
-    vkBackends->versionMajor = VK_VERSION_MAJOR(vulkanVersion);
-    vkBackends->versionMinor = VK_VERSION_MINOR(vulkanVersion);
-
     // create vulkan instance
-    VkApplicationInfo appInfo = {0};
-    appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-    appInfo.pApplicationName = graphicsctx->ctx->appName;
-    appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
-    appInfo.pEngineName = NULL;
-    appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
-    appInfo.apiVersion = VK_MAKE_VERSION(vkBackends->versionMajor, vkBackends->versionMinor, 0);
+    VkApplicationInfo appInfo = {
+        .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
+        .pApplicationName = graphicsctx->ctx->appName,
+        .applicationVersion = VK_MAKE_VERSION(1, 0, 0),
+        .pEngineName = NULL,
+        .engineVersion = VK_MAKE_VERSION(1, 0, 0),
+        .apiVersion = vkBackends->instanceVersion,
+    };
 
-    VkInstanceCreateInfo vkCreateInfo = {0};
-    vkCreateInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
-    vkCreateInfo.pApplicationInfo = &appInfo;
-    vkCreateInfo.enabledExtensionCount = extensionCount;
-    vkCreateInfo.ppEnabledExtensionNames = extensionNames;
+    VkInstanceCreateInfo vkCreateInfo = {
+        .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
+        .pApplicationInfo = &appInfo,
+        .enabledExtensionCount = extensionCount,
+        .ppEnabledExtensionNames = extensionNames,
+    };
 
     if (vkBackends->enableValidationLayers)
     {
@@ -1690,6 +1726,25 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
         goto fail_cleanup;
     }
 
+    // instace version level function symbols
+    if (vkBackends->instanceVersion >= VK_VERSION_1_1)
+    {
+        vkBackends->vkGetPhysicalDeviceFeatures2 = (PFN_vkGetPhysicalDeviceFeatures2)
+            vkBackends->vkGetInstanceProcAddr(vkBackends->instance, "vkGetPhysicalDeviceFeatures2");
+    }
+    else if (vkBackends->ext.KHR_get_physical_device_properties2)
+    {
+        vkBackends->vkGetPhysicalDeviceFeatures2 = (PFN_vkGetPhysicalDeviceFeatures2)
+            vkBackends->vkGetInstanceProcAddr(vkBackends->instance, "vkGetPhysicalDeviceFeatures2KHR");
+    }
+
+    if ((vkBackends->instanceVersion >= VK_VERSION_1_1 || vkBackends->ext.KHR_get_physical_device_properties2) && !vkBackends->vkGetPhysicalDeviceFeatures2)
+    {
+        LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to load vulkan instance version level function: vkGetPhysicalDeviceFeatures2");
+        goto fail_cleanup;
+    }
+
+    // instace level surface function symbols
     if (createInfo->presentationModeFlags & Lvn_PresentationModeFlag_Surface)
     {
         vkBackends->vkGetPhysicalDeviceSurfaceSupportKHR = (PFN_vkGetPhysicalDeviceSurfaceSupportKHR)
@@ -1761,8 +1816,21 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     }
 
     // get default physical device
+    deviceExtensions = lvn_arrayListCreate(2, sizeof(char*));
+
+    const char* swapchainExtension = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+    lvn_arrayListAppend(&deviceExtensions, &swapchainExtension);
+
+    bool requirePresent = (graphicsctx->presentModeFlags & Lvn_PresentationModeFlag_Surface);
     LvnResult result = Lvn_Result_Failure;
-    vkBackends->physicalDevice = lvn_getBestPhysicalDevice(vkBackends, vkBackends->surface, &result);
+
+    vkBackends->physicalDevice =
+        lvn_getBestPhysicalDevice(
+            vkBackends,
+            vkBackends->surface,
+            requirePresent ? &swapchainExtension : NULL,
+            requirePresent ? 1 : 0,
+            &result);
 
     if (vkBackends->physicalDevice == VK_NULL_HANDLE || result != Lvn_Result_Success)
     {
@@ -1770,52 +1838,84 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
         goto fail_cleanup;
     }
 
-    VkPhysicalDeviceProperties deviceProperties;
-    vkBackends->vkGetPhysicalDeviceProperties(vkBackends->physicalDevice, &deviceProperties);
-
-    VkPhysicalDeviceFeatures deviceFeatures;
-    vkBackends->vkGetPhysicalDeviceFeatures(vkBackends->physicalDevice, &deviceFeatures);
+    // query device properties and features
+    vkBackends->vkGetPhysicalDeviceProperties(vkBackends->physicalDevice, &vkBackends->deviceProperties);
+    vkBackends->vkGetPhysicalDeviceFeatures(vkBackends->physicalDevice, &vkBackends->deviceFeatures);
 
     LVN_LOG_TRACE(graphicsctx->coreLogger,
-                  "[vulkan] found supported physical device: \"%s\", driverVersion: (%u), apiVersion: (%u)",
-                  deviceProperties.deviceName,
-                  deviceProperties.driverVersion,
-                  deviceProperties.apiVersion);
+                  "[vulkan] found supported physical device: \"%s\", driverVersion: (%u), apiVersion: (%u.%u)",
+                  vkBackends->deviceProperties.deviceName,
+                  vkBackends->deviceProperties.driverVersion,
+                  VK_VERSION_MAJOR(vkBackends->deviceProperties.apiVersion),
+                  VK_VERSION_MINOR(vkBackends->deviceProperties.apiVersion));
+
+
+    // query vulkan dynamic rendering feature
+    VkPhysicalDeviceDynamicRenderingFeaturesKHR dynamicRenderingFeatures = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR,
+    };
+
+    VkPhysicalDeviceFeatures2 deviceFeatures2 = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+        .pNext = &dynamicRenderingFeatures,
+    };
+
+    if (vkBackends->vkGetPhysicalDeviceFeatures2)
+        vkBackends->vkGetPhysicalDeviceFeatures2(vkBackends->physicalDevice, &deviceFeatures2);
+
+    vkBackends->features.dynamicRendering = dynamicRenderingFeatures.dynamicRendering;
 
     // create logical device
     vkBackends->queueFamilyIndices = lvn_findQueueFamilies(vkBackends, vkBackends->physicalDevice, vkBackends->surface, NULL);
     float queuePriority = 1.0f;
 
-    VkDeviceQueueCreateInfo queueCreateInfo = {0};
-    queueCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
-    queueCreateInfo.queueFamilyIndex = vkBackends->queueFamilyIndices.graphicsIndex;
-    queueCreateInfo.queueCount = 1;
-    queueCreateInfo.pQueuePriorities = &queuePriority;
+    VkDeviceQueueCreateInfo queueCreateInfo = {
+        .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+        .queueFamilyIndex = vkBackends->queueFamilyIndices.graphicsIndex,
+        .queueCount = 1,
+        .pQueuePriorities = &queuePriority,
+    };
 
-    VkDeviceCreateInfo deviceCreateInfo = {0};
-    deviceCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-    deviceCreateInfo.pQueueCreateInfos = &queueCreateInfo;
-    deviceCreateInfo.queueCreateInfoCount = 1;
-    deviceCreateInfo.enabledExtensionCount = 0;
+    VkDeviceCreateInfo deviceCreateInfo = {
+        .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+        .pQueueCreateInfos = &queueCreateInfo,
+        .queueCreateInfoCount = 1,
+        .enabledExtensionCount = 0,
+    };
 
-    const char* requiredExtensions = NULL;
-    uint32_t requiredExtensionCount = 0;
+    // enable vulkan dynamic rendering features if available
+    bool supportsVulkan13 = vkBackends->instanceVersion >= VK_API_VERSION_1_3 && vkBackends->deviceProperties.apiVersion >= VK_API_VERSION_1_3;
 
-    // enable device features
-    VkPhysicalDeviceFeatures enabledDeviceFeatures = {0};
+    if (vkBackends->features.dynamicRendering)
+    {
+        deviceCreateInfo.pNext = &dynamicRenderingFeatures;
 
-    // sampler anisotropy
-    if (deviceFeatures.samplerAnisotropy)
-        enabledDeviceFeatures.samplerAnisotropy = VK_TRUE;
+        if (!supportsVulkan13)
+        {
+            // for (vulkan 1.2 and below) check if dynamic rendering extension available
+            const char* dynamicRenderingExtension = VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME;
+            if (lvn_checkDeviceExtensionSupport(vkBackends, vkBackends->physicalDevice, &dynamicRenderingExtension, 1, NULL))
+                lvn_arrayListAppend(&deviceExtensions, &dynamicRenderingExtension);
+            else
+            {
+                // dynamic rendering not supported
+                vkBackends->features.dynamicRendering = false;
+                deviceCreateInfo.pNext = NULL;
+            }
+        }
+    }
+
+    // enable device features and sampler anisotropy
+    VkPhysicalDeviceFeatures enabledDeviceFeatures = {
+        .samplerAnisotropy = vkBackends->deviceFeatures.samplerAnisotropy
+    };
 
     deviceCreateInfo.pEnabledFeatures = &enabledDeviceFeatures;
 
     if (graphicsctx->presentModeFlags & Lvn_PresentationModeFlag_Surface)
     {
-        requiredExtensions = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
-        requiredExtensionCount = 1;
-        deviceCreateInfo.ppEnabledExtensionNames = &requiredExtensions;
-        deviceCreateInfo.enabledExtensionCount = requiredExtensionCount;
+        deviceCreateInfo.ppEnabledExtensionNames = (const char* const*) deviceExtensions.pData;
+        deviceCreateInfo.enabledExtensionCount = deviceExtensions.size;
     }
 
     if (vkBackends->vkCreateDevice(vkBackends->physicalDevice, &deviceCreateInfo, NULL, &vkBackends->device) != VK_SUCCESS)
@@ -2050,18 +2150,41 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
 
     }
 
+    // get vulkan dynamic rendering function symbols
+    if (supportsVulkan13 && vkBackends->features.dynamicRendering)
+    {
+        vkBackends->vkCmdBeginRendering = (PFN_vkCmdBeginRendering)
+            vkBackends->vkGetDeviceProcAddr(vkBackends->device, "vkCmdBeginRendering");
+        vkBackends->vkCmdEndRendering = (PFN_vkCmdEndRendering)
+            vkBackends->vkGetDeviceProcAddr(vkBackends->device, "vkCmdEndRendering");
+    }
+    else if (vkBackends->features.dynamicRendering)
+    {
+        vkBackends->vkCmdBeginRendering = (PFN_vkCmdBeginRendering)
+            vkBackends->vkGetDeviceProcAddr(vkBackends->device, "vkCmdBeginRenderingKHR");
+        vkBackends->vkCmdEndRendering = (PFN_vkCmdEndRendering)
+            vkBackends->vkGetDeviceProcAddr(vkBackends->device, "vkCmdEndRenderingKHR");
+    }
+
+    if (!vkBackends->vkCmdBeginRendering ||
+        !vkBackends->vkCmdEndRendering)
+    {
+        vkBackends->features.dynamicRendering = false;
+    }
+
     // get graphics and present queues from device
     vkBackends->vkGetDeviceQueue(vkBackends->device, vkBackends->queueFamilyIndices.graphicsIndex, 0, &vkBackends->graphicsQueue);
 
     if (graphicsctx->presentModeFlags & Lvn_PresentationModeFlag_Surface)
         vkBackends->vkGetDeviceQueue(vkBackends->device, vkBackends->queueFamilyIndices.presentIndex, 0, &vkBackends->presentQueue);
 
-
     // create command pool
-    VkCommandPoolCreateInfo poolCreateInfo = {0};
-    poolCreateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-    poolCreateInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-    poolCreateInfo.queueFamilyIndex = vkBackends->queueFamilyIndices.graphicsIndex;
+    VkCommandPoolCreateInfo poolCreateInfo = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
+        .queueFamilyIndex = vkBackends->queueFamilyIndices.graphicsIndex,
+    };
+
     if (vkBackends->vkCreateCommandPool(vkBackends->device, &poolCreateInfo, NULL, &vkBackends->commandPool) != VK_SUCCESS)
     {
         LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to create command pool");
@@ -2123,8 +2246,6 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     graphicsctx->implDestroySurface = lvnImplVkDestroySurface;
     graphicsctx->implCreateSwapchain = lvnImplVkCreateSwapchain;
     graphicsctx->implDestroySwapchain = lvnImplVkDestroySwapchain;
-    graphicsctx->implCreateRenderPass = lvnImplVkCreateRenderPass;
-    graphicsctx->implDestroyRenderPass = lvnImplVkDestroyRenderPass;
     graphicsctx->implCreateFramebuffer = lvnImplVkCreateFramebuffer;
     graphicsctx->implDestroyFramebuffer = lvnImplVkDestroyFramebuffer;
     graphicsctx->implCreateShader = lvnImplVkCreateShader;
@@ -2162,8 +2283,8 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     graphicsctx->implBufferUpdate = lvnImplVkBufferUpdate;
     graphicsctx->implBeginCommandBuffer = lvnImplVkBeginCommandBuffer;
     graphicsctx->implEndCommandBuffer = lvnImplVkEndCommandBuffer;
-    graphicsctx->implCmdBeginRenderPass = lvnImplVkCmdBeginRenderPass;
-    graphicsctx->implCmdEndRenderPass = lvnImplVkCmdEndRenderPass;
+    graphicsctx->implCmdBeginRendering = lvnImplVkCmdBeginRendering;
+    graphicsctx->implCmdEndRendering = lvnImplVkCmdEndRendering;
     graphicsctx->implCmdBindPipeline = lvnImplVkCmdBindPipeline;
     graphicsctx->implCmdBindVertexBuffer = lvnImplVkCmdBindVertexBuffer;
     graphicsctx->implCmdBindIndexBuffer = lvnImplVkCmdBindIndexBuffer;
@@ -2176,12 +2297,14 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     graphicsctx->implRenderSubmit = lvnImplVkRenderSubmit;
     graphicsctx->implRenderPresent = lvnImplVkRenderPresent;
 
+    lvn_arrayListDestroy(&deviceExtensions);
     lvn_free(extensionProps);
     lvn_free(availableLayers);
 
     return Lvn_Result_Success;
 
 fail_cleanup:
+    lvn_arrayListDestroy(&deviceExtensions);
     lvn_free(extensionProps);
     lvn_free(availableLayers);
     lvnImplVkTerminate(graphicsctx);
@@ -2332,6 +2455,10 @@ LvnResult lvnImplVkCreateSwapchain(const LvnGraphicsContext* graphicsctx, LvnSwa
     {
         swapchainData->pTextureDatas[i].image = swapchainData->swapchainImages[i];
         swapchainData->pTextureDatas[i].imageView = swapchainData->swapchainImageViews[i];
+        swapchainData->pTextureDatas[i].imageLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        swapchainData->pTextureDatas[i].pipelineStageFlags = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+        swapchainData->pTextureDatas[i].accessFlags = VK_ACCESS_NONE;
+        swapchainData->pTextureDatas[i].format = swapchainData->swapchainFormat;
         swapchainData->pTextureDatas[i].width = swapchainData->swapchainExtent.width;
         swapchainData->pTextureDatas[i].height = swapchainData->swapchainExtent.height;
 
@@ -2346,6 +2473,10 @@ LvnResult lvnImplVkCreateSwapchain(const LvnGraphicsContext* graphicsctx, LvnSwa
         // use last texture data in pTextureDatas as depth texture data using swapchainImageCount
         swapchainData->pTextureDatas[swapchainData->swapchainImageCount].image = swapchainData->depthImage;
         swapchainData->pTextureDatas[swapchainData->swapchainImageCount].imageView = swapchainData->depthImageView;
+        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].pipelineStageFlags = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].accessFlags = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].format = swapchainData->depthFormat;
         swapchainData->pTextureDatas[swapchainData->swapchainImageCount].width = swapchainData->swapchainExtent.width;
         swapchainData->pTextureDatas[swapchainData->swapchainImageCount].height = swapchainData->swapchainExtent.height;
 
@@ -2403,6 +2534,7 @@ void lvnImplVkDestroySwapchain(LvnSwapchain* swapchain)
     swapchain->swapchainData = NULL;
 }
 
+/*
 LvnResult lvnImplVkCreateRenderPass(const LvnGraphicsContext* graphicsctx, LvnRenderPass* renderpass, const LvnRenderPassCreateInfo* createInfo)
 {
     LVN_ASSERT(graphicsctx && renderpass && createInfo, "graphicsctx, renderpass, and createInfo cannot be null");
@@ -2480,8 +2612,8 @@ LvnResult lvnImplVkCreateRenderPass(const LvnGraphicsContext* graphicsctx, LvnRe
 
         attachments[attachmentCount].format = lvn_getVkFormatEnum(colorAttachment->format);
         attachments[attachmentCount].samples = lvn_getVkSampleCountFlagEnum(colorAttachment->samples);
-        attachments[attachmentCount].loadOp = lvn_getVkAttackmentLoadOpEnum(colorAttachment->loadOp);
-        attachments[attachmentCount].storeOp = lvn_getVkAttackmentStoreOpEnum(colorAttachment->storeOp);
+        attachments[attachmentCount].loadOp = lvn_getVkAttachmentLoadOpEnum(colorAttachment->loadOp);
+        attachments[attachmentCount].storeOp = lvn_getVkAttachmentStoreOpEnum(colorAttachment->storeOp);
         attachments[attachmentCount].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         attachments[attachmentCount].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
         attachments[attachmentCount].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -2497,8 +2629,8 @@ LvnResult lvnImplVkCreateRenderPass(const LvnGraphicsContext* graphicsctx, LvnRe
             const LvnResolveAttachment* resolveAttachment = colorAttachment->resolveAttachment;
             attachments[attachmentCount].format = lvn_getVkFormatEnum(resolveAttachment->format);
             attachments[attachmentCount].samples = VK_SAMPLE_COUNT_1_BIT;
-            attachments[attachmentCount].loadOp = lvn_getVkAttackmentLoadOpEnum(resolveAttachment->loadOp);
-            attachments[attachmentCount].storeOp = lvn_getVkAttackmentStoreOpEnum(resolveAttachment->storeOp);
+            attachments[attachmentCount].loadOp = lvn_getVkAttachmentLoadOpEnum(resolveAttachment->loadOp);
+            attachments[attachmentCount].storeOp = lvn_getVkAttachmentStoreOpEnum(resolveAttachment->storeOp);
             attachments[attachmentCount].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
             attachments[attachmentCount].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
             attachments[attachmentCount].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -2521,10 +2653,10 @@ LvnResult lvnImplVkCreateRenderPass(const LvnGraphicsContext* graphicsctx, LvnRe
         const LvnDepthStencilAttachment* depthStencilAttachment = createInfo->depthStencilAttachment;
         attachments[attachmentCount].format = lvn_getVkFormatEnum(depthStencilAttachment->format);
         attachments[attachmentCount].samples = lvn_getVkSampleCountFlagEnum(depthStencilAttachment->samples);
-        attachments[attachmentCount].loadOp = lvn_getVkAttackmentLoadOpEnum(depthStencilAttachment->loadOp);
-        attachments[attachmentCount].storeOp = lvn_getVkAttackmentStoreOpEnum(depthStencilAttachment->storeOp);
-        attachments[attachmentCount].stencilLoadOp = lvn_getVkAttackmentLoadOpEnum(depthStencilAttachment->stencilLoadOp);
-        attachments[attachmentCount].stencilStoreOp = lvn_getVkAttackmentStoreOpEnum(depthStencilAttachment->stencilStoreOp);
+        attachments[attachmentCount].loadOp = lvn_getVkAttachmentLoadOpEnum(depthStencilAttachment->loadOp);
+        attachments[attachmentCount].storeOp = lvn_getVkAttachmentStoreOpEnum(depthStencilAttachment->storeOp);
+        attachments[attachmentCount].stencilLoadOp = lvn_getVkAttachmentLoadOpEnum(depthStencilAttachment->stencilLoadOp);
+        attachments[attachmentCount].stencilStoreOp = lvn_getVkAttachmentStoreOpEnum(depthStencilAttachment->stencilStoreOp);
         attachments[attachmentCount].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         attachments[attachmentCount].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
@@ -2603,13 +2735,14 @@ void lvnImplVkDestroyRenderPass(LvnRenderPass* renderpass)
     lvn_free(renderpassData);
     renderpass->renderpassData = NULL;
 }
+*/
 
 LvnResult lvnImplVkCreateFramebuffer(const LvnGraphicsContext* graphicsctx, LvnFramebuffer* framebuffer, const LvnFramebufferCreateInfo* createInfo)
 {
     LVN_ASSERT(graphicsctx && framebuffer && createInfo, "graphicsctx, framebuffer, and createInfo cannot be null");
 
     LvnVulkanBackends* vkBackends = (LvnVulkanBackends*) graphicsctx->implData;
-    LvnVkRenderpassData* renderpassData = (LvnVkRenderpassData*) createInfo->renderPass->renderpassData;
+    LvnVkRenderpassData* renderpassData = NULL; // (LvnVkRenderpassData*) createInfo->renderPass->renderpassData; FIX: fix later, add renderpass creation in framebuffer
     LvnResult result = Lvn_Result_Failure;
 
     vkBackends->vkDeviceWaitIdle(vkBackends->device);
@@ -3253,7 +3386,28 @@ LvnResult lvnImplVkCreatePipeline(const LvnGraphicsContext* graphicsctx, LvnPipe
         goto fail_cleanup;
     }
 
-    LvnVkRenderpassData* renderpassData = (LvnVkRenderpassData*) createInfo->renderPass->renderpassData;
+    // color attachment formats
+    colorAttachmentFormats = (VkFormat*) lvn_calloc(createInfo->colorAttachmentCount * sizeof(VkFormat));
+    if (!colorAttachmentFormats)
+    {
+        LVN_LOG_ERROR(graphicsctx->coreLogger,
+                      "[vulkan] failed to allocate memory for color attachment formats array for pipeline %p",
+                      pipeline);
+        errResult = Lvn_Result_OutOfMemory;
+        goto fail_cleanup;
+    }
+
+    for (uint32_t i = 0; i < createInfo->colorAttachmentCount; i++)
+        colorAttachmentFormats[i] = lvn_getVkFormatEnum(createInfo->pColorAttachmentFormats[i]);
+
+    // pipeline rendering create info
+    VkPipelineRenderingCreateInfoKHR pipelineRenderingCreateInfo = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR,
+        .colorAttachmentCount = createInfo->colorAttachmentCount,
+        .pColorAttachmentFormats = colorAttachmentFormats,
+        .depthAttachmentFormat = lvn_getVkFormatEnum(createInfo->depthAttachmentFormat),
+        .stencilAttachmentFormat = lvn_getVkFormatEnum(createInfo->stencilAttachmentFormat),
+    };
 
     // pipeline create info
     VkGraphicsPipelineCreateInfo pipelineInfo = {
@@ -3272,7 +3426,8 @@ LvnResult lvnImplVkCreatePipeline(const LvnGraphicsContext* graphicsctx, LvnPipe
         .subpass = 0,
         .basePipelineHandle = VK_NULL_HANDLE,
         .basePipelineIndex = -1,
-        .renderPass = renderpassData->renderPass,
+        .renderPass = NULL,
+        .pNext = &pipelineRenderingCreateInfo,
     };
 
     if (vkBackends->vkCreateGraphicsPipelines(vkBackends->device, VK_NULL_HANDLE, 1, &pipelineInfo, NULL, &pipelineData->pipeline) != VK_SUCCESS)
@@ -3668,8 +3823,16 @@ LvnResult lvnImplVkCreateTexture(const LvnGraphicsContext* graphicsctx, LvnTextu
     textureData->image = textureImage;
     textureData->imageView = imageView;
     textureData->imageMemory = textureImageMemory;
+    textureData->imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    textureData->pipelineStageFlags = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    textureData->accessFlags = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_INPUT_ATTACHMENT_READ_BIT;
+    textureData->format = format;
+    textureData->width = createInfo->width;
+    textureData->height = createInfo->height;
 
     texture->textureData = textureData;
+    texture->width = createInfo->width;
+    texture->height = createInfo->height;
 
     vkBackends->vkDestroyBuffer(vkBackends->device, stagingBuffer, NULL);
     vmaFreeMemory(vkBackends->vmaAllocator, stagingBufferMemory);
@@ -3708,6 +3871,18 @@ LvnResult lvnImplVkCreateCommandBuffer(const LvnGraphicsContext* graphicsctx, Lv
     LVN_ASSERT(graphicsctx && commandBuffer, "graphicsctx and commandBuffer cannot be null");
 
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) graphicsctx->implData;
+    LvnVkCommandBufferData* cmdBuffData = NULL;
+    LvnResult errResult = Lvn_Result_Failure;
+
+    cmdBuffData = (LvnVkCommandBufferData*) lvn_calloc(sizeof(LvnVkCommandBufferData));
+    if (!cmdBuffData)
+    {
+        LVN_LOG_ERROR(graphicsctx->coreLogger,
+                      "[vulkan] failed to allocate memory command buffer data for command buffer at %p",
+                      commandBuffer);
+        errResult = Lvn_Result_OutOfMemory;
+        goto fail_cleanup;
+    }
 
     VkCommandBufferAllocateInfo cmdBufferAllocInfo = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
@@ -3719,24 +3894,32 @@ LvnResult lvnImplVkCreateCommandBuffer(const LvnGraphicsContext* graphicsctx, Lv
     VkCommandBuffer vkCommandBuffer;
     if (vkBackends->vkAllocateCommandBuffers(vkBackends->device, &cmdBufferAllocInfo, &vkCommandBuffer) != VK_SUCCESS)
     {
-        LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to allocate command buffer");
-        return Lvn_Result_Failure;
+        LVN_LOG_ERROR(graphicsctx->coreLogger,
+                      "[vulkan] failed to allocate command buffer at %p",
+                      commandBuffer);
+        goto fail_cleanup;
     }
 
-    commandBuffer->commandbufferData = vkCommandBuffer;
+    cmdBuffData->cmdBuff = vkCommandBuffer;
+    commandBuffer->commandbufferData = cmdBuffData;
 
     return Lvn_Result_Success;
+
+fail_cleanup:
+    if (cmdBuffData) { lvn_free(cmdBuffData); }
+    return errResult;
 }
 
 void lvnImplVkDestroyCommandBuffer(LvnCommandBuffer* commandBuffer)
 {
     LVN_ASSERT(commandBuffer, "commandBuffer cannot be null");
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) commandBuffer->graphicsctx->implData;
+    LvnVkCommandBufferData* cmdBuffData = (LvnVkCommandBufferData*) commandBuffer->commandbufferData;
 
     vkBackends->vkDeviceWaitIdle(vkBackends->device);
 
-    VkCommandBuffer vkCommandBuffer = (VkCommandBuffer) commandBuffer->commandbufferData;
-    vkBackends->vkFreeCommandBuffers(vkBackends->device, vkBackends->commandPool, 1, &vkCommandBuffer);
+    vkBackends->vkFreeCommandBuffers(vkBackends->device, vkBackends->commandPool, 1, &cmdBuffData->cmdBuff);
+    lvn_free(cmdBuffData);
 
     commandBuffer->commandbufferData = NULL;
 }
@@ -4157,6 +4340,10 @@ LvnResult lvnImplVkSwapchainResize(LvnSwapchain* swapchain, uint32_t width, uint
     {
         swapchainData->pTextureDatas[i].image = swapchainData->swapchainImages[i];
         swapchainData->pTextureDatas[i].imageView = swapchainData->swapchainImageViews[i];
+        swapchainData->pTextureDatas[i].imageLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        swapchainData->pTextureDatas[i].pipelineStageFlags = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+        swapchainData->pTextureDatas[i].accessFlags = VK_ACCESS_NONE;
+        swapchainData->pTextureDatas[i].format = swapchainData->swapchainFormat;
         swapchainData->pTextureDatas[i].width = swapchainData->swapchainExtent.width;
         swapchainData->pTextureDatas[i].height = swapchainData->swapchainExtent.height;
 
@@ -4171,6 +4358,10 @@ LvnResult lvnImplVkSwapchainResize(LvnSwapchain* swapchain, uint32_t width, uint
         // use last texture data in pTextureDatas as depth texture data using swapchainImageCount
         swapchainData->pTextureDatas[swapchainData->swapchainImageCount].image = swapchainData->depthImage;
         swapchainData->pTextureDatas[swapchainData->swapchainImageCount].imageView = swapchainData->depthImageView;
+        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].pipelineStageFlags = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].accessFlags = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].format = swapchainData->depthFormat;
         swapchainData->pTextureDatas[swapchainData->swapchainImageCount].width = swapchainData->swapchainExtent.width;
         swapchainData->pTextureDatas[swapchainData->swapchainImageCount].height = swapchainData->swapchainExtent.height;
 
@@ -4239,14 +4430,14 @@ void lvnImplVkBeginCommandBuffer(LvnCommandBuffer* commandBuffer)
     LVN_ASSERT(commandBuffer, "commandBuffer cannot be null");
 
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) commandBuffer->graphicsctx->implData;
-    VkCommandBuffer cmdBuff = (VkCommandBuffer) commandBuffer->commandbufferData;
+    const LvnVkCommandBufferData* cmdBuffData = (const LvnVkCommandBufferData*) commandBuffer->commandbufferData;
 
     VkCommandBufferBeginInfo cmdBuffBeginInfo = {0};
     cmdBuffBeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     cmdBuffBeginInfo.flags = 0;
     cmdBuffBeginInfo.pInheritanceInfo = NULL;
 
-    if (vkBackends->vkBeginCommandBuffer(cmdBuff, &cmdBuffBeginInfo) != VK_SUCCESS)
+    if (vkBackends->vkBeginCommandBuffer(cmdBuffData->cmdBuff, &cmdBuffBeginInfo) != VK_SUCCESS)
     {
         LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to begin command buffer");
     }
@@ -4256,16 +4447,134 @@ void lvnImplVkEndCommandBuffer(LvnCommandBuffer* commandBuffer)
 {
     LVN_ASSERT(commandBuffer, "commandBuffer cannot be null");
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) commandBuffer->graphicsctx->implData;
-    VkCommandBuffer cmdBuff = (VkCommandBuffer) commandBuffer->commandbufferData;
-    vkBackends->vkEndCommandBuffer(cmdBuff);
+    const LvnVkCommandBufferData* cmdBuffData = (const LvnVkCommandBufferData*) commandBuffer->commandbufferData;
+    vkBackends->vkEndCommandBuffer(cmdBuffData->cmdBuff);
 }
 
-void lvnImplVkCmdBeginRenderPass(LvnCommandBuffer* commandBuffer, LvnRenderPassBeginInfo* beginInfo)
+void lvnImplVkCmdBeginRendering(LvnCommandBuffer* commandBuffer, LvnRenderingInfo* renderingInfo)
 {
-    LVN_ASSERT(commandBuffer && beginInfo, "commandBuffer and beginInfo cannot be null");
+    LVN_ASSERT(commandBuffer && renderingInfo, "commandBuffer and renderingInfo cannot be null");
     const LvnGraphicsContext* graphicsctx = (const LvnGraphicsContext*) commandBuffer->graphicsctx;
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) graphicsctx->implData;
-    VkCommandBuffer cmdBuff = (VkCommandBuffer) commandBuffer->commandbufferData;
+    LvnVkCommandBufferData* cmdBuffData = (LvnVkCommandBufferData*) commandBuffer->commandbufferData;
+
+    // store images for begin/end rendering
+    if (renderingInfo->colorAttachmentCount > cmdBuffData->colorAttachmentImageCount)
+    {
+        cmdBuffData->pColorAttachments = (const LvnVkTextureData**)
+            lvn_memArenaAlloc(&commandBuffer->frameArena, renderingInfo->colorAttachmentCount * sizeof(LvnVkTextureData*));
+    }
+
+    cmdBuffData->colorAttachmentImageCount = renderingInfo->colorAttachmentCount;
+
+    VkImageSubresourceRange colorSubresourceRange = {
+        .aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT,
+        .baseMipLevel   = 0,
+        .levelCount     = VK_REMAINING_MIP_LEVELS,
+        .baseArrayLayer = 0,
+        .layerCount     = VK_REMAINING_ARRAY_LAYERS,
+    };
+
+    VkRenderingAttachmentInfo depthAttachment = {0};
+    VkRenderingAttachmentInfo* colorAttachmentInfos = (VkRenderingAttachmentInfo*)
+        lvn_memArenaAlloc(&commandBuffer->frameArena, renderingInfo->colorAttachmentCount * sizeof(VkRenderingAttachmentInfo));
+
+    for (uint32_t i = 0; i < renderingInfo->colorAttachmentCount; i++)
+    {
+        const LvnVkTextureData* textureData = (const LvnVkTextureData*) renderingInfo->pColorAttachments[i].image->textureData;
+
+        // transition swapchain color attachment images to color optimal
+        lvn_transitionImageLayoutCmdBuff(
+            vkBackends,
+            cmdBuffData->cmdBuff,
+            textureData->image,
+            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            VK_ACCESS_NONE,
+            VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+            VK_IMAGE_LAYOUT_UNDEFINED,
+            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            colorSubresourceRange);
+
+        colorAttachmentInfos[i] = (VkRenderingAttachmentInfo){
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+            .imageView = textureData->imageView,
+            .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .loadOp = lvn_getVkAttachmentLoadOpEnum(renderingInfo->pColorAttachments[i].loadOp),
+            .storeOp = lvn_getVkAttachmentStoreOpEnum(renderingInfo->pColorAttachments[i].storeOp),
+            .clearValue.color = {{
+                renderingInfo->pColorAttachments[i].clearValue.color.float32[0],
+                renderingInfo->pColorAttachments[i].clearValue.color.float32[1],
+                renderingInfo->pColorAttachments[i].clearValue.color.float32[2],
+                renderingInfo->pColorAttachments[i].clearValue.color.float32[3],
+            }},
+        };
+
+        // store images
+        cmdBuffData->pColorAttachments[i] = textureData;
+    }
+
+    // depth attachment
+    if (renderingInfo->depthAttachment)
+    {
+        const LvnVkTextureData* textureData = (const LvnVkTextureData*) renderingInfo->depthAttachment->image->textureData;
+
+        VkImageSubresourceRange depthSubresourceRange = {
+            .aspectMask = lvn_getImageAspectFlags(textureData->format),
+            .baseMipLevel = 0,
+            .levelCount = VK_REMAINING_MIP_LEVELS,
+            .baseArrayLayer = 0,
+            .layerCount = VK_REMAINING_ARRAY_LAYERS,
+        };
+
+        // transition swapchain depth attachment images to depth optimal
+        lvn_transitionImageLayoutCmdBuff(
+            vkBackends,
+            cmdBuffData->cmdBuff,
+            textureData->image,
+            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+            VK_ACCESS_NONE,
+            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+            VK_IMAGE_LAYOUT_UNDEFINED,
+            VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            depthSubresourceRange);
+
+        depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        depthAttachment.imageView = textureData->imageView;
+        depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        depthAttachment.loadOp = lvn_getVkAttachmentLoadOpEnum(renderingInfo->depthAttachment->loadOp);
+        depthAttachment.storeOp = lvn_getVkAttachmentStoreOpEnum(renderingInfo->depthAttachment->storeOp);
+        depthAttachment.clearValue.depthStencil.depth = renderingInfo->depthAttachment->clearValue.depthStencil.depth;
+        depthAttachment.clearValue.depthStencil.stencil = renderingInfo->depthAttachment->clearValue.depthStencil.stencil;
+
+        // store images
+        cmdBuffData->depthAttachment = textureData;
+    }
+    else
+    {
+        cmdBuffData->depthAttachment = NULL;
+    }
+
+    VkRect2D renderArea = {
+        .offset = { renderingInfo->renderArea.offset.x, renderingInfo->renderArea.offset.y },
+        .extent = { renderingInfo->renderArea.extent.width, renderingInfo->renderArea.extent.height },
+    };
+
+    VkRenderingInfo renderInfo = {
+        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO_KHR,
+        .renderArea = renderArea,
+        .layerCount = 1,
+        .colorAttachmentCount = renderingInfo->colorAttachmentCount,
+        .pColorAttachments = colorAttachmentInfos,
+        .pDepthAttachment = renderingInfo->depthAttachment ? &depthAttachment : NULL,
+    };
+
+    // begin render
+    vkBackends->vkCmdBeginRendering(cmdBuffData->cmdBuff, &renderInfo);
+
+
+    /*
     LvnVkRenderpassData* renderpassData = (LvnVkRenderpassData*) beginInfo->renderPass->renderpassData;
     VkFramebuffer framebuffer = (VkFramebuffer) beginInfo->framebuffer->framebufferData;
 
@@ -4301,24 +4610,80 @@ void lvnImplVkCmdBeginRenderPass(LvnCommandBuffer* commandBuffer, LvnRenderPassB
     vkBackends->vkCmdBeginRenderPass(cmdBuff, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
 
     lvn_memArenaMarkRevert(&commandBuffer->frameArena, &mark);
+    */
 }
 
-void lvnImplVkCmdEndRenderPass(LvnCommandBuffer* commandBuffer)
+void lvnImplVkCmdEndRendering(LvnCommandBuffer* commandBuffer)
 {
     LVN_ASSERT(commandBuffer, "commandBuffer cannot be null");
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) commandBuffer->graphicsctx->implData;
-    VkCommandBuffer cmdBuff = (VkCommandBuffer) commandBuffer->commandbufferData;
-    vkBackends->vkCmdEndRenderPass(cmdBuff);
+    const LvnVkCommandBufferData* cmdBuffData = (const LvnVkCommandBufferData*) commandBuffer->commandbufferData;
+
+    // end render
+    vkBackends->vkCmdEndRendering(cmdBuffData->cmdBuff);
+
+    VkImageSubresourceRange colorSubresourceRange = {
+        .aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT,
+        .baseMipLevel   = 0,
+        .levelCount     = VK_REMAINING_MIP_LEVELS,
+        .baseArrayLayer = 0,
+        .layerCount     = VK_REMAINING_ARRAY_LAYERS,
+    };
+
+    // transition swapchain color attachment images to shader ready
+    for (uint32_t i = 0; i < cmdBuffData->colorAttachmentImageCount; i++)
+    {
+        const LvnVkTextureData* textureData = cmdBuffData->pColorAttachments[i];
+
+        lvn_transitionImageLayoutCmdBuff(
+            vkBackends,
+            cmdBuffData->cmdBuff,
+            textureData->image,
+            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            textureData->pipelineStageFlags,
+            VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+            textureData->accessFlags,
+            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            textureData->imageLayout,
+            colorSubresourceRange);
+    }
+
+    if (cmdBuffData->depthAttachment)
+    {
+        const LvnVkTextureData* textureData = cmdBuffData->depthAttachment;
+
+        VkImageSubresourceRange depthSubresourceRange = {
+            .aspectMask     = lvn_getImageAspectFlags(textureData->format),
+            .baseMipLevel   = 0,
+            .levelCount     = VK_REMAINING_MIP_LEVELS,
+            .baseArrayLayer = 0,
+            .layerCount     = VK_REMAINING_ARRAY_LAYERS,
+        };
+
+        lvn_transitionImageLayoutCmdBuff(
+            vkBackends,
+            cmdBuffData->cmdBuff,
+            textureData->image,
+            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+            textureData->pipelineStageFlags,
+            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+            textureData->accessFlags,
+            VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+            depthSubresourceRange);
+    }
+
+    // vkBackends->vkCmdEndRenderPass(cmdBuff);
 }
 
 void lvnImplVkCmdBindPipeline(LvnCommandBuffer* commandBuffer, LvnPipeline* pipeline)
 {
     LVN_ASSERT(commandBuffer, "commandBuffer cannot be null");
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) commandBuffer->graphicsctx->implData;
-    VkCommandBuffer cmdBuff = (VkCommandBuffer) commandBuffer->commandbufferData;
+    const LvnVkCommandBufferData* cmdBuffData = (LvnVkCommandBufferData*) commandBuffer->commandbufferData;
     LvnVkPipelineData* pipelineData = (LvnVkPipelineData*) pipeline->pipelineData;
 
-    vkBackends->vkCmdBindPipeline(cmdBuff, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineData->pipeline);
+    vkBackends->vkCmdBindPipeline(cmdBuffData->cmdBuff, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineData->pipeline);
 }
 
 void lvnImplVkCmdBindVertexBuffer(LvnCommandBuffer* commandBuffer, uint32_t firstBinding, uint32_t bindingCount, LvnBuffer** pBuffers, uint64_t* pOffsets)
@@ -4326,7 +4691,7 @@ void lvnImplVkCmdBindVertexBuffer(LvnCommandBuffer* commandBuffer, uint32_t firs
     LVN_ASSERT(commandBuffer, "commandBuffer cannot be null");
     const LvnGraphicsContext* graphicsctx = (const LvnGraphicsContext*) commandBuffer->graphicsctx;
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) graphicsctx->implData;
-    VkCommandBuffer cmdBuff = (VkCommandBuffer) commandBuffer->commandbufferData;
+    const LvnVkCommandBufferData* cmdBuffData = (LvnVkCommandBufferData*) commandBuffer->commandbufferData;
 
     LvnArenaMark mark = lvn_memArenaMark(&commandBuffer->frameArena);
 
@@ -4335,7 +4700,7 @@ void lvnImplVkCmdBindVertexBuffer(LvnCommandBuffer* commandBuffer, uint32_t firs
     for (uint32_t i = 0; i < bindingCount; i++)
         buffers[i] = ((LvnVkBufferData*)pBuffers[i]->bufferData)->buffer;
 
-    vkBackends->vkCmdBindVertexBuffers(cmdBuff, firstBinding, bindingCount, buffers, pOffsets);
+    vkBackends->vkCmdBindVertexBuffers(cmdBuffData->cmdBuff, firstBinding, bindingCount, buffers, pOffsets);
 
     lvn_memArenaMarkRevert(&commandBuffer->frameArena, &mark);
 }
@@ -4344,11 +4709,11 @@ void lvnImplVkCmdBindIndexBuffer(LvnCommandBuffer* commandBuffer, LvnBuffer* buf
 {
     LVN_ASSERT(commandBuffer, "commandBuffer cannot be null");
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) commandBuffer->graphicsctx->implData;
-    VkCommandBuffer cmdBuff = (VkCommandBuffer) commandBuffer->commandbufferData;
+    const LvnVkCommandBufferData* cmdBuffData = (LvnVkCommandBufferData*) commandBuffer->commandbufferData;
 
     LvnVkBufferData* bufferData = (LvnVkBufferData*) buffer->bufferData;
 
-   vkBackends->vkCmdBindIndexBuffer(cmdBuff, bufferData->buffer, offset, VK_INDEX_TYPE_UINT32);
+   vkBackends->vkCmdBindIndexBuffer(cmdBuffData->cmdBuff, bufferData->buffer, offset, VK_INDEX_TYPE_UINT32);
 }
 
 void lvnImplVkCmdBindDescriptorSets(LvnCommandBuffer* commandBuffer, LvnPipeline* pipeline, uint32_t firstSet, uint32_t descriptorSetCount, LvnDescriptorSet* const* pDescriptorSets, uint32_t dynamicOffsetCount, const uint32_t* pDynamicOffsets)
@@ -4356,7 +4721,7 @@ void lvnImplVkCmdBindDescriptorSets(LvnCommandBuffer* commandBuffer, LvnPipeline
     LVN_ASSERT(commandBuffer, "commandBuffer cannot be null");
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) commandBuffer->graphicsctx->implData;
     const LvnVkPipelineData* pipelineData = (const LvnVkPipelineData*) pipeline->pipelineData;
-    VkCommandBuffer cmdBuff = (VkCommandBuffer) commandBuffer->commandbufferData;
+    const LvnVkCommandBufferData* cmdBuffData = (LvnVkCommandBufferData*) commandBuffer->commandbufferData;
 
     LvnArenaMark mark = lvn_memArenaMark(&commandBuffer->frameArena);
 
@@ -4364,7 +4729,7 @@ void lvnImplVkCmdBindDescriptorSets(LvnCommandBuffer* commandBuffer, LvnPipeline
     for (uint32_t i = 0; i < descriptorSetCount; i++)
         descriptorSets[i] = (VkDescriptorSet) pDescriptorSets[i]->descriptorSetData;
 
-    vkBackends->vkCmdBindDescriptorSets(cmdBuff,
+    vkBackends->vkCmdBindDescriptorSets(cmdBuffData->cmdBuff,
                                         VK_PIPELINE_BIND_POINT_GRAPHICS,
                                         pipelineData->pipelineLayout,
                                         firstSet, descriptorSetCount,
@@ -4379,7 +4744,7 @@ void lvnImplVkCmdSetViewport(LvnCommandBuffer* commandBuffer, const LvnViewport*
 {
     LVN_ASSERT(commandBuffer && viewport, "commandBuffer and viewport cannot be null");
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) commandBuffer->graphicsctx->implData;
-    VkCommandBuffer cmdBuff = (VkCommandBuffer) commandBuffer->commandbufferData;
+    const LvnVkCommandBufferData* cmdBuffData = (LvnVkCommandBufferData*) commandBuffer->commandbufferData;
 
     VkViewport viewportInfo = {
         .x        = viewport->x,
@@ -4390,37 +4755,37 @@ void lvnImplVkCmdSetViewport(LvnCommandBuffer* commandBuffer, const LvnViewport*
         .maxDepth = viewport->maxDepth,
     };
 
-    vkBackends->vkCmdSetViewport(cmdBuff, 0, 1, &viewportInfo);
+    vkBackends->vkCmdSetViewport(cmdBuffData->cmdBuff, 0, 1, &viewportInfo);
 }
 
 void lvnImplVkCmdSetScissor(LvnCommandBuffer* commandBuffer, const LvnRenderArea* scissor)
 {
     LVN_ASSERT(commandBuffer && scissor, "commandBuffer and scissor cannot be null");
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) commandBuffer->graphicsctx->implData;
-    VkCommandBuffer cmdBuff = (VkCommandBuffer) commandBuffer->commandbufferData;
+    const LvnVkCommandBufferData* cmdBuffData = (LvnVkCommandBufferData*) commandBuffer->commandbufferData;
 
     VkRect2D scissorInfo = {
         .extent = { scissor->extent.width, scissor->extent.height },
         .offset = { scissor->offset.x, scissor->offset.y },
     };
 
-    vkBackends->vkCmdSetScissor(cmdBuff, 0, 1, &scissorInfo);
+    vkBackends->vkCmdSetScissor(cmdBuffData->cmdBuff, 0, 1, &scissorInfo);
 }
 
 void lvnImplVkCmdDraw(LvnCommandBuffer* commandBuffer, uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance)
 {
     LVN_ASSERT(commandBuffer, "commandBuffer cannot be null");
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) commandBuffer->graphicsctx->implData;
-    VkCommandBuffer cmdBuff = (VkCommandBuffer) commandBuffer->commandbufferData;
-    vkBackends->vkCmdDraw(cmdBuff, vertexCount, instanceCount, firstVertex, firstInstance);
+    const LvnVkCommandBufferData* cmdBuffData = (LvnVkCommandBufferData*) commandBuffer->commandbufferData;
+    vkBackends->vkCmdDraw(cmdBuffData->cmdBuff, vertexCount, instanceCount, firstVertex, firstInstance);
 }
 
 void lvnImplVkCmdDrawIndexed(LvnCommandBuffer* commandBuffer, uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t firstInstance)
 {
     LVN_ASSERT(commandBuffer, "commandBuffer cannot be null");
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) commandBuffer->graphicsctx->implData;
-    VkCommandBuffer cmdBuff = (VkCommandBuffer) commandBuffer->commandbufferData;
-    vkBackends->vkCmdDrawIndexed(cmdBuff, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
+    const LvnVkCommandBufferData* cmdBuffData = (LvnVkCommandBufferData*) commandBuffer->commandbufferData;
+    vkBackends->vkCmdDrawIndexed(cmdBuffData->cmdBuff, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
 }
 
 LvnResult lvnImplVkRenderSubmit(const LvnGraphicsContext* graphicsctx, const LvnSubmitInfo* pSubmits, uint32_t submitCount, LvnFence* fence)
@@ -4467,7 +4832,10 @@ LvnResult lvnImplVkRenderSubmit(const LvnGraphicsContext* graphicsctx, const Lvn
             signalSemaphores[signalSemaphoreOffset + j] = (VkSemaphore) pSubmits[i].pSignalSemaphores[j]->semaphoreData;
 
         for (uint32_t j = 0; j < pSubmits[i].commandBufferCount; j++)
-            commandBuffers[commandBufferOffset + j] = (VkCommandBuffer) pSubmits[i].pCommandBuffers[j]->commandbufferData;
+        {
+            const LvnVkCommandBufferData* cmdBuffData = (LvnVkCommandBufferData*) pSubmits[i].pCommandBuffers[j]->commandbufferData;
+            commandBuffers[commandBufferOffset + j] = cmdBuffData->cmdBuff;
+        }
 
         submitInfos[i].sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
         submitInfos[i].waitSemaphoreCount = pSubmits[i].waitSemaphoreCount;

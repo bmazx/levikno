@@ -118,7 +118,7 @@ int main(int argc, char** argv)
     lvnCreateContext(&ctx, &ctxCreateInfo);
 
     // create window
-    GLFWwindow* window = initWindow(WIN_WIDTH, WIN_HEIGHT, "simpleTriangle");
+    GLFWwindow* window = initWindow(WIN_WIDTH, WIN_HEIGHT, "cube");
 
     NativeWindowData nwd = getNativeWindowData(window);
 

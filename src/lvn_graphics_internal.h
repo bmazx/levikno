@@ -129,8 +129,6 @@ struct LvnGraphicsContext
     PFN_lvnDestroySurface                     implDestroySurface;
     PFN_lvnCreateSwapchain                    implCreateSwapchain;
     PFN_lvnDestroySwapchain                   implDestroySwapchain;
-    PFN_lvnCreateRenderPass                   implCreateRenderPass;
-    PFN_lvnDestroyRenderPass                  implDestroyRenderPass;
     PFN_lvnCreateFramebuffer                  implCreateFramebuffer;
     PFN_lvnDestroyFramebuffer                 implDestroyFramebuffer;
     PFN_lvnCreateShader                       implCreateShader;
@@ -168,8 +166,8 @@ struct LvnGraphicsContext
     PFN_lvnBufferUpdate                       implBufferUpdate;
     PFN_lvnBeginCommandBuffer                 implBeginCommandBuffer;
     PFN_lvnEndCommandBuffer                   implEndCommandBuffer;
-    PFN_lvnCmdBeginRenderPass                 implCmdBeginRenderPass;
-    PFN_lvnCmdEndRenderPass                   implCmdEndRenderPass;
+    PFN_lvnCmdBeginRendering                  implCmdBeginRendering;
+    PFN_lvnCmdEndRendering                    implCmdEndRendering;
     PFN_lvnCmdBindPipeline                    implCmdBindPipeline;
     PFN_lvnCmdBindVertexBuffer                implCmdBindVertexBuffer;
     PFN_lvnCmdBindIndexBuffer                 implCmdBindIndexBuffer;

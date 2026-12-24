@@ -85,19 +85,32 @@ typedef struct LvnVkBufferData
 
 typedef struct LvnVkTextureData
 {
-    VkImage          image;
-    VkImageView      imageView;
-    VmaAllocation    imageMemory;
-    uint32_t         width;
-    uint32_t         height;
+    VkImage                 image;
+    VkImageView             imageView;
+    VmaAllocation           imageMemory;
+    VkImageLayout           imageLayout;
+    VkPipelineStageFlags    pipelineStageFlags;
+    VkAccessFlags           accessFlags;
+    VkFormat                format;
+    uint32_t                width;
+    uint32_t                height;
 } LvnVkTextureData;
+
+typedef struct LvnVkCommandBufferData
+{
+    VkCommandBuffer             cmdBuff;
+    uint32_t                    colorAttachmentImageCount;
+    const LvnVkTextureData**    pColorAttachments;
+    const LvnVkTextureData*     depthAttachment;
+} LvnVkCommandBufferData;
 
 typedef struct LvnVulkanBackends
 {
     const LvnGraphicsContext*                        graphicsctx;
-    uint32_t                                         versionMajor;
-    uint32_t                                         versionMinor;
     bool                                             enableValidationLayers;
+    uint32_t                                         instanceVersion;
+    VkPhysicalDeviceProperties                       deviceProperties;
+    VkPhysicalDeviceFeatures                         deviceFeatures;
     VkInstance                                       instance;
     VkDebugUtilsMessengerEXT                         debugMessenger;
     VkSurfaceKHR                                     surface;
@@ -114,6 +127,11 @@ typedef struct LvnVulkanBackends
 
     struct
     {
+        bool                                         dynamicRendering;
+    } features;
+
+    struct
+    {
         bool                                         KHR_surface;
         bool                                         KHR_win32_surface;
         bool                                         MVK_macos_surface;
@@ -122,9 +140,12 @@ typedef struct LvnVulkanBackends
         bool                                         KHR_xcb_surface;
         bool                                         KHR_wayland_surface;
         bool                                         EXT_headless_surface;
+        bool                                         KHR_get_physical_device_properties2;
     } ext;
 
     void*                                            handle;
+
+    // vulkan 1.0
     PFN_vkGetInstanceProcAddr                        vkGetInstanceProcAddr;
     PFN_vkEnumerateInstanceVersion                   vkEnumerateInstanceVersion;
     PFN_vkEnumerateInstanceExtensionProperties       vkEnumerateInstanceExtensionProperties;
@@ -218,6 +239,13 @@ typedef struct LvnVulkanBackends
     PFN_vkBindImageMemory                            vkBindImageMemory;
     PFN_vkGetBufferMemoryRequirements                vkGetBufferMemoryRequirements;
     PFN_vkGetImageMemoryRequirements                 vkGetImageMemoryRequirements;
+
+    // >= 1.1
+    PFN_vkGetPhysicalDeviceFeatures2                 vkGetPhysicalDeviceFeatures2;
+
+    // >= 1.3
+    PFN_vkCmdBeginRendering                          vkCmdBeginRendering;
+    PFN_vkCmdEndRendering                            vkCmdEndRendering;
 } LvnVulkanBackends;
 
 #endif // !HG_LVN_VK_BACKENDS_H
