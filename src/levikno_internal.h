@@ -14,6 +14,16 @@ typedef struct LvnArrayList
     size_t stride;
 } LvnArrayList;
 
+typedef struct LvnThread
+{
+    void* handle;
+} LvnThread;
+
+typedef struct LvnMutex
+{
+    void* handle;
+} LvnMutex;
+
 struct LvnLogger
 {
     const LvnContext*    ctx;                 /* pointer to context */
@@ -37,6 +47,7 @@ struct LvnContext
 };
 
 typedef void* (*LvnProc)(void);
+typedef void* (*LvnThreadFn)(void* arg);
 
 
 void*                    lvn_calloc(size_t size);
@@ -52,6 +63,16 @@ void                     lvn_arrayListAppend(LvnArrayList* al, void* elem);
 void*                    lvn_arrayListAt(LvnArrayList* al, size_t index);
 
 LvnWindowPlatformSupport lvn_getWindowPlatform(void);
+
+void                     lvn_threadCreate(LvnThread* thread, LvnThreadFn fn, void* arg);
+void                     lvn_threadJoin(LvnThread* thread, void** retval);
+LvnResult                lvn_threadDetach(LvnThread* thread);
+
+void                     lvn_mutexCreate(LvnMutex* mutex);
+void                     lvn_mutexDestroy(LvnMutex* mutex);
+LvnResult                lvn_mutexLock(LvnMutex* mutex);
+LvnResult                lvn_mutexUnlock(LvnMutex* mutex);
+LvnResult                lvn_mutexTryLock(LvnMutex* mutex);
 
 void*                    lvn_platformLoadModule(const char* path);
 void                     lvn_platformFreeModule(void* handle);
