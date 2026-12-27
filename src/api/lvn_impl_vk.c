@@ -1769,8 +1769,7 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
             !vkBackends->vkDestroySurfaceKHR ||
             !vkBackends->vkCreateSurfaceProc)
         {
-            LVN_LOG_ERROR(graphicsctx->coreLogger,
-                          "[vulkan] failed to load vulkan instance level surface function symbol");
+            LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to load vulkan instance level surface function symbol");
             goto fail_cleanup;
         }
     }
@@ -1786,15 +1785,13 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
         if (!vkBackends->vkCreateDebugUtilsMessengerEXT ||
             !vkBackends->vkDestroyDebugUtilsMessengerEXT)
         {
-            LVN_LOG_ERROR(graphicsctx->coreLogger,
-                          "[vulkan] failed to load vulkan debug message function symbols");
+            LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to load vulkan debug message function symbols");
             goto fail_cleanup;
         }
 
         if (vkBackends->vkCreateDebugUtilsMessengerEXT(vkBackends->instance, &debugCreateInfo, NULL, &vkBackends->debugMessenger) != VK_SUCCESS)
         {
-            LVN_LOG_ERROR(graphicsctx->coreLogger,
-                          "[vulkan] failed to create debug message utils");
+            LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to create debug message utils");
             goto fail_cleanup;
         }
     }
@@ -1804,8 +1801,7 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     {
         if (lvn_createPlatformSurface(vkBackends, &vkBackends->surface, createInfo->platformData) != Lvn_Result_Success)
         {
-            LVN_LOG_ERROR(graphicsctx->coreLogger,
-                          "[vulkan] failed to create temporary surface during vulkan init");
+            LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to create temporary surface during vulkan init");
             goto fail_cleanup;
         }
 
@@ -1816,7 +1812,11 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     }
 
     // get default physical device
-    deviceExtensions = lvn_arrayListCreate(2, sizeof(char*));
+    if (!lvn_arrayListCreate(&deviceExtensions, 2, sizeof(char*)))
+    {
+        LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to create array list for device extensions");
+        goto fail_cleanup;
+    }
 
     const char* swapchainExtension = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
     lvn_arrayListAppend(&deviceExtensions, &swapchainExtension);

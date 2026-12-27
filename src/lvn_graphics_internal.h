@@ -5,6 +5,7 @@
 
 #include "levikno_internal.h"
 #include "lvn_cma.h"
+#include "lvn_cds.h"
 
 
 struct LvnBuffer
