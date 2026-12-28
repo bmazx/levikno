@@ -33,20 +33,22 @@ typedef struct LvnVkSwapchainData
 {
     VkSurfaceKHR                surface;
     VkSwapchainKHR              swapchain, oldSwapchain;
-    VkExtent2D                  swapchainExtent;
-    VkFormat                    swapchainFormat;
+    VkExtent2D                  extent;
+    uint32_t                    imageCount;
+    VkFormat                    format;
     VkFormat                    depthFormat;
     VkPresentModeKHR            presentMode;
-    uint32_t                    swapchainImageCount;
-    VkImage*                    swapchainImages;
-    VkImageView*                swapchainImageViews;
-    VkImage                     depthImage;
-    VkImageView                 depthImageView;
-    VmaAllocation               depthImageMemory;
+    VkImage*                    pImages;
+    VkImageView*                pImageViews;
+    VkImage*                    pDepthImages;
+    VkImageView*                pDepthImageViews;
+    VmaAllocation*              pDepthImageMemories;
+    bool                        hasDepth;
 
     struct LvnVkTextureData*    pTextureDatas;
-    LvnTexture*                 pSwapchainTextures;
-    LvnTexture                  depthTexture;
+    struct LvnVkTextureData*    pDepthTextureDatas;
+    LvnTexture*                 pTextures;
+    LvnTexture*                 pDepthTextures;
 } LvnVkSwapchainData;
 
 typedef struct LvnVkRenderpassData

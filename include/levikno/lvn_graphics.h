@@ -407,7 +407,7 @@ typedef void              (*PFN_lvnSurfaceGetSupportedFormats)(const LvnSurface*
 typedef void              (*PFN_lvnSurfaceGetSupportedPresentModes)(const LvnSurface*, uint32_t*, LvnPresentMode*);
 typedef uint32_t          (*PFN_lvnSwapchainGetImageCount)(const LvnSwapchain*);
 typedef LvnTexture*       (*PFN_lvnSwapchainGetImage)(LvnSwapchain*, uint32_t);
-typedef LvnTexture*       (*PFN_lvnSwapchainGetDepthImage)(LvnSwapchain*);
+typedef LvnTexture*       (*PFN_lvnSwapchainGetDepthImage)(LvnSwapchain*, uint32_t);
 typedef LvnResult         (*PFN_lvnSwapchainResize)(LvnSwapchain*, uint32_t, uint32_t);
 typedef LvnResult         (*PFN_lvnSwapchainAcquireNextImage)(LvnSwapchain*, LvnSemaphore*, LvnFence*, uint32_t*);
 typedef LvnResult         (*PFN_lvnFenceWait)(LvnFence*, uint64_t);
@@ -897,7 +897,7 @@ LVN_API LvnFormat                   lvnSwapchainGetFormat(const LvnSwapchain* sw
 LVN_API LvnExtent2D                 lvnSwapchainGetExtent(const LvnSwapchain* swapchain);
 LVN_API uint32_t                    lvnSwapchainGetImageCount(const LvnSwapchain* swapchain);
 LVN_API LvnTexture*                 lvnSwapchainGetImage(LvnSwapchain* swapchain, uint32_t imageIndex);
-LVN_API LvnTexture*                 lvnSwapchainGetDepthImage(LvnSwapchain* swapchain);
+LVN_API LvnTexture*                 lvnSwapchainGetDepthImage(LvnSwapchain* swapchain, uint32_t imageIndex);
 LVN_API LvnResult                   lvnSwapchainResize(LvnSwapchain* swapchain, uint32_t width, uint32_t height);
 LVN_API LvnResult                   lvnSwapchainAcquireNextImage(LvnSwapchain* swapchain, LvnSemaphore* semaphore, LvnFence* fence, uint32_t* imageIndex);
 LVN_API LvnPipelineFixedFunctions   lvnConfigPipelineFixedFunctionsInit(void);

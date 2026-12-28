@@ -63,8 +63,8 @@ static const LvnOglFormatData s_OglFormatTypes[] =
 
 static const LvnOglCmdBuffFnCallback s_OglCmdBuffFuncTable[] =
 {
-    [Lvn_OglCmdBuffFunc_BeginRenderPass] = lvnCmdBuffImplOglCmdBeginRenderPass,
-    [Lvn_OglCmdBuffFunc_EndRenderPass] = lvnCmdBuffImplOglCmdEndRenderPass,
+    [Lvn_OglCmdBuffFunc_BeginRenderPass] = lvnCmdBuffImplOglCmdBeginRendering,
+    [Lvn_OglCmdBuffFunc_EndRenderPass] = lvnCmdBuffImplOglCmdEndRendering,
     [Lvn_OglCmdBuffFunc_BindPipeline] = lvnCmdBuffImplOglCmdBindPipeline,
     [Lvn_OglCmdBuffFunc_BindVertexBuffer] = lvnCmdBuffImplOglCmdBindVertexBuffer,
     [Lvn_OglCmdBuffFunc_BindIndexBuffer] = lvnCmdBuffImplOglCmdBindIndexBuffer,
@@ -90,6 +90,9 @@ static GLenum    lvn_getOglCompareOpEnum(LvnCompareOperation compareOp);
 static GLenum    lvn_getOglStencilOpEnum(LvnStencilOperation stencilOp);
 static GLenum    lvn_getOglUniformBufferEnum(LvnDescriptorType type);
 static uint32_t  lvn_getSampleCount(LvnSampleCountFlags samples);
+static LvnResult lvn_populateSwapchainDataImages(const LvnOpenglBackends* oglBackends, LvnOglSwapchainData* swapchainData);
+static void      lvn_cleanSwapchainData(const LvnOpenglBackends* oglBackends, LvnOglSwapchainData* swapchainData);
+static LvnResult lvn_configureFramebuffer(const LvnOpenglBackends* oglBackends, LvnOglFramebufferData* framebufferData, const LvnRenderingInfo* renderingInfo);
 
 static void GLAPIENTRY lvn_openglDebugCallback(
     GLenum source,
@@ -220,8 +223,10 @@ static GLenum lvn_getOglDepthStencilAttachmentTypeEnum(LvnFormat format)
 {
     switch (format)
     {
-        case Lvn_Format_D24_UNORM_S8_UINT: { return GL_DEPTH_STENCIL_ATTACHMENT; }
+        case Lvn_Format_D16_UNORM: { return GL_DEPTH_ATTACHMENT; }
         case Lvn_Format_D32_FLOAT: { return GL_DEPTH_ATTACHMENT; }
+        case Lvn_Format_D24_UNORM_S8_UINT: { return GL_DEPTH_STENCIL_ATTACHMENT; }
+        case Lvn_Format_D32_FLOAT_S8_UINT: { return GL_DEPTH_STENCIL_ATTACHMENT; }
         default: { break; }
     }
 
@@ -400,6 +405,204 @@ static uint32_t lvn_getSampleCount(LvnSampleCountFlags samples)
     return 1;
 }
 
+static LvnResult lvn_populateSwapchainDataImages(const LvnOpenglBackends* oglBackends, LvnOglSwapchainData* swapchainData)
+{
+    LVN_ASSERT(swapchainData, "swapchainData cannot be null");
+    LVN_ASSERT(swapchainData->images == NULL, "swapchainData->images should be null");
+    LVN_ASSERT(swapchainData->depthImages == NULL, "swapchainData->depthImages should be null");
+    LVN_ASSERT(swapchainData->pTextureDatas == NULL, "swapchainData->pTextureDatas should be null");
+    LVN_ASSERT(swapchainData->pSwapchainTextures == NULL, "swapchainData->pSwapchainTextures should be null");
+    LVN_ASSERT(swapchainData->pDepthTextureDatas == NULL, "swapchainData->pDepthTextureDatas should be null");
+    LVN_ASSERT(swapchainData->pDepthTextures == NULL, "swapchainData->pDepthTextures should be null");
+
+    LvnResult errResult = Lvn_Result_Failure;
+
+    // swapchainData images
+    swapchainData->images = (uint32_t*) lvn_calloc(swapchainData->imageCount * sizeof(uint32_t));
+    if (!swapchainData->images)
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
+                      "[opengl] failed to allocate memory for swapchain images in swapchainData %p",
+                      swapchainData);
+        errResult = Lvn_Result_OutOfMemory;
+        goto fail_cleanup;
+    }
+
+    if (swapchainData->hasDepth)
+    {
+        swapchainData->depthImages = (uint32_t*) lvn_calloc(swapchainData->imageCount * sizeof(uint32_t));
+        if (!swapchainData->depthImages)
+        {
+            LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
+                          "[opengl] failed to allocate memory for swapchain depth images in swapchainData %p",
+                          swapchainData);
+            errResult = Lvn_Result_OutOfMemory;
+            goto fail_cleanup;
+        }
+    }
+
+    GLenum internalFormat = s_OglFormatTypes[swapchainData->format].internalFormat;
+    GLenum depthInternalFormat = s_OglFormatTypes[swapchainData->depthFormat].internalFormat;
+    GLenum depthAttachment = lvn_getOglDepthStencilAttachmentTypeEnum(swapchainData->depthFormat);
+
+    oglBackends->glCreateTextures(GL_TEXTURE_2D, swapchainData->imageCount, swapchainData->images);
+    if (swapchainData->hasDepth)
+        oglBackends->glCreateTextures(GL_TEXTURE_2D, swapchainData->imageCount, swapchainData->depthImages);
+
+    for (uint32_t i = 0; i < swapchainData->imageCount; i++)
+    {
+        oglBackends->glTextureStorage2D(swapchainData->images[i], 1, internalFormat, swapchainData->width, swapchainData->height);
+        oglBackends->glNamedFramebufferTexture(swapchainData->fboIds[i], GL_COLOR_ATTACHMENT0, swapchainData->images[i], 0);
+
+        if (swapchainData->hasDepth)
+        {
+            oglBackends->glTextureStorage2D(swapchainData->depthImages[i], 1, depthInternalFormat, swapchainData->width, swapchainData->height);
+            oglBackends->glNamedFramebufferTexture(swapchainData->fboIds[i], depthAttachment, swapchainData->depthImages[i], 0);
+        }
+    }
+
+    // swapchain images textureDatas
+    swapchainData->pTextureDatas = (LvnOglTextureData*) lvn_calloc((swapchainData->imageCount) * sizeof(LvnOglTextureData));
+    if (!swapchainData->pTextureDatas)
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[opengl] failed to allocate memory for opengl texture data for images in swapchainData %p", swapchainData);
+        errResult = Lvn_Result_OutOfMemory;
+        goto fail_cleanup;
+    }
+
+    swapchainData->pSwapchainTextures = (LvnTexture*) lvn_calloc(swapchainData->imageCount * sizeof(LvnTexture));
+    if (!swapchainData->pSwapchainTextures)
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[opengl] failed to allocate memory for swapchain textures in swapchainData %p", swapchainData);
+        errResult = Lvn_Result_OutOfMemory;
+        goto fail_cleanup;
+    }
+
+    if (swapchainData->hasDepth)
+    {
+        swapchainData->pDepthTextureDatas = (LvnOglTextureData*) lvn_calloc((swapchainData->imageCount) * sizeof(LvnOglTextureData));
+        if (!swapchainData->pDepthTextureDatas)
+        {
+            LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[opengl] failed to allocate memory for opengl depth texture data for images in swapchainData %p", swapchainData);
+            errResult = Lvn_Result_OutOfMemory;
+            goto fail_cleanup;
+        }
+
+        swapchainData->pDepthTextures = (LvnTexture*) lvn_calloc(swapchainData->imageCount * sizeof(LvnTexture));
+        if (!swapchainData->pDepthTextures)
+        {
+            LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[opengl] failed to allocate memory for depth textures in swapchainData %p", swapchainData);
+            errResult = Lvn_Result_OutOfMemory;
+            goto fail_cleanup;
+        }
+    }
+
+    for (uint32_t i = 0; i < swapchainData->imageCount; i++)
+    {
+        swapchainData->pTextureDatas[i].textureId = swapchainData->images[i];
+        swapchainData->pTextureDatas[i].format = swapchainData->format;
+
+        swapchainData->pSwapchainTextures[i].graphicsctx = oglBackends->graphicsctx;
+        swapchainData->pSwapchainTextures[i].textureData = &swapchainData->pTextureDatas[i];
+        swapchainData->pSwapchainTextures[i].width = swapchainData->width;
+        swapchainData->pSwapchainTextures[i].height = swapchainData->height;
+
+        if (swapchainData->hasDepth)
+        {
+            swapchainData->pDepthTextureDatas[i].textureId = swapchainData->depthImages[i];
+            swapchainData->pDepthTextureDatas[i].format = swapchainData->depthFormat;
+
+            swapchainData->pDepthTextures[i].graphicsctx = oglBackends->graphicsctx;
+            swapchainData->pDepthTextures[i].textureData = &swapchainData->pDepthTextureDatas[i];
+            swapchainData->pDepthTextures[i].width = swapchainData->width;
+            swapchainData->pDepthTextures[i].height = swapchainData->height;
+        }
+    }
+
+    return Lvn_Result_Success;
+
+fail_cleanup:
+    lvn_cleanSwapchainData(oglBackends, swapchainData);
+    return errResult;
+}
+
+static void lvn_cleanSwapchainData(const LvnOpenglBackends* oglBackends, LvnOglSwapchainData* swapchainData)
+{
+    LVN_ASSERT(swapchainData, "swapchainData cannot be null");
+
+    if (swapchainData->images)
+    {
+        oglBackends->glDeleteTextures(swapchainData->imageCount, swapchainData->images);
+        lvn_free(swapchainData->images);
+    }
+    if (swapchainData->depthImages)
+    {
+        oglBackends->glDeleteTextures(swapchainData->imageCount, swapchainData->depthImages);
+        lvn_free(swapchainData->depthImages);
+    }
+
+    lvn_free(swapchainData->pTextureDatas);
+    lvn_free(swapchainData->pSwapchainTextures);
+    lvn_free(swapchainData->pDepthTextureDatas);
+    lvn_free(swapchainData->pDepthTextures);
+
+    swapchainData->images = NULL;
+    swapchainData->depthImages = NULL;
+    swapchainData->pTextureDatas = NULL;
+    swapchainData->pSwapchainTextures = NULL;
+    swapchainData->pDepthTextureDatas = NULL;
+    swapchainData->pDepthTextures = NULL;
+}
+
+static LvnResult lvn_configureFramebuffer(const LvnOpenglBackends* oglBackends, LvnOglFramebufferData* framebufferData, const LvnRenderingInfo* renderingInfo)
+{
+    LVN_ASSERT(oglBackends && framebufferData && renderingInfo, "oglBackends, framebufferData, and renderingInfo cannot be null");
+
+    // color
+    if (framebufferData->colorAttachmentCount != renderingInfo->colorAttachmentCount)
+    {
+        for (uint32_t i = 0; i < framebufferData->colorAttachmentCount; i++)
+            oglBackends->glNamedFramebufferTexture(framebufferData->fboId, GL_COLOR_ATTACHMENT0 + i, 0, 0);
+
+        framebufferData->colorAttachmentCount = renderingInfo->colorAttachmentCount;
+    }
+
+    for (uint32_t i = 0; i < renderingInfo->colorAttachmentCount; i++)
+    {
+        const LvnOglTextureData* textureData = (const LvnOglTextureData*) renderingInfo->pColorAttachments[i].image->textureData;
+        oglBackends->glNamedFramebufferTexture(framebufferData->fboId, GL_COLOR_ATTACHMENT0 + i, textureData->textureId, 0);
+    }
+
+    // depth
+    if (renderingInfo->depthAttachment)
+    {
+        if (framebufferData->depth)
+            oglBackends->glNamedFramebufferTexture(framebufferData->fboId, framebufferData->depthAttachment, 0, 0);
+
+        const LvnOglTextureData* textureData = (const LvnOglTextureData*) renderingInfo->depthAttachment->image->textureData;
+        GLenum depthAttachment = lvn_getOglDepthStencilAttachmentTypeEnum(textureData->format);
+
+        oglBackends->glNamedFramebufferTexture(framebufferData->fboId, depthAttachment, textureData->textureId, 0);
+
+        framebufferData->depth = true;
+        framebufferData->depthAttachment = depthAttachment;
+    }
+    else
+    {
+        if (framebufferData->depth)
+            oglBackends->glNamedFramebufferTexture(framebufferData->fboId, framebufferData->depthAttachment, 0, 0);
+        framebufferData->depth = false;
+    }
+
+    if (oglBackends->glCheckNamedFramebufferStatus(framebufferData->fboId, GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[opengl] framebuffer is not complete");
+        return Lvn_Result_Failure;
+    }
+
+    return Lvn_Result_Success;
+}
+
 LvnResult lvnImplOglInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContextCreateInfo* createInfo)
 {
     LVN_ASSERT(graphicsctx && createInfo, "graphicsctx and createInfo cannot be null");
@@ -561,6 +764,9 @@ LvnResult lvnImplOglInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsConte
     oglBackends->glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &oglBackends->capabilities.maxColorAttachments);
     oglBackends->glGetIntegerv(GL_MAX_DRAW_BUFFERS, &oglBackends->capabilities.maxDrawBuffers);
 
+    // rendering framebuffer
+    oglBackends->glCreateFramebuffers(1, &oglBackends->renderFramebuffer.fboId);
+
     // set opengl implementation function pointers
     graphicsctx->implGetSurface = lvnImplOglGetSurface;
     graphicsctx->implFindSupportedDepthFormats = lvnImplOglFindSupportedDepthFormats;
@@ -632,6 +838,8 @@ void lvnImplOglTerminate(LvnGraphicsContext* graphicsctx)
     LvnOpenglBackends* oglBackends = (LvnOpenglBackends*) graphicsctx->implData;
     if (!oglBackends)
         return;
+
+    oglBackends->glDeleteFramebuffers(1, &oglBackends->renderFramebuffer.fboId);
 
     lvn_unloadOglLoader(oglBackends);
 
@@ -716,98 +924,40 @@ LvnResult lvnImplOglCreateSwapchain(const LvnGraphicsContext* graphicsctx, LvnSw
         goto fail_cleanup;
     }
 
-    swapchainData->surface = createInfo->surface;
-    swapchainData->imageCount = createInfo->minImageCount;
-    swapchainData->width = createInfo->width;
-    swapchainData->height = createInfo->height;
-    swapchainData->format = createInfo->surfaceFormat;
-    swapchainData->depthFormat = createInfo->depthFormat;
-    swapchainData->presentMode = createInfo->presentMode;
-    swapchainData->srgb = lvn_isOglFormatSrgb(createInfo->surfaceFormat);
-    swapchainData->hasDepth = createInfo->depthFormat != Lvn_Format_Undefined;
-
-    // swapchainData images and framebuffers
-    swapchainData->images = (uint32_t*) lvn_calloc(createInfo->minImageCount * sizeof(uint32_t));
-    if (!swapchainData->images)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
-                      "[opengl] failed to allocate memory for swapchain images in swapchain %p",
-                      swapchain);
-        errResult = Lvn_Result_OutOfMemory;
-        goto fail_cleanup;
-    }
+    *swapchainData = (LvnOglSwapchainData){
+        .surface = createInfo->surface,
+        .imageCount = createInfo->minImageCount,
+        .width = createInfo->width,
+        .height = createInfo->height,
+        .format = createInfo->surfaceFormat,
+        .depthFormat = createInfo->depthFormat,
+        .presentMode = createInfo->presentMode,
+        .srgb = lvn_isOglFormatSrgb(createInfo->surfaceFormat),
+        .hasDepth = createInfo->depthFormat != Lvn_Format_Undefined,
+    };
 
     // swapchainData framebuffers
-    swapchainData->fboIds = (uint32_t*) lvn_calloc(createInfo->minImageCount * sizeof(uint32_t));
+    swapchainData->fboIds = (uint32_t*) lvn_calloc(swapchainData->imageCount * sizeof(uint32_t));
     if (!swapchainData->fboIds)
     {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger,
                       "[opengl] failed to allocate memory for swapchain fboIds in swapchain %p",
                       swapchain);
         errResult = Lvn_Result_OutOfMemory;
         goto fail_cleanup;
     }
 
-    GLenum internalFormat = s_OglFormatTypes[createInfo->surfaceFormat].internalFormat;
-    GLenum depthInternalFormat = s_OglFormatTypes[createInfo->depthFormat].internalFormat;
+    oglBackends->glCreateFramebuffers(swapchainData->imageCount, swapchainData->fboIds);
 
-    oglBackends->glCreateTextures(GL_TEXTURE_2D, createInfo->minImageCount, swapchainData->images);
-    oglBackends->glCreateFramebuffers(createInfo->minImageCount, swapchainData->fboIds);
-
-    if (swapchainData->hasDepth)
+    // populate swapchainData images
+    LvnResult result = lvn_populateSwapchainDataImages(oglBackends, swapchainData);
+    if (result != Lvn_Result_Success)
     {
-        oglBackends->glCreateTextures(GL_TEXTURE_2D, 1, &swapchainData->depthImage);
-        oglBackends->glTextureStorage2D(swapchainData->depthImage, 1, depthInternalFormat, createInfo->width, createInfo->height);
-    }
-
-    for (uint32_t i = 0; i < createInfo->minImageCount; i++)
-    {
-        oglBackends->glTextureStorage2D(swapchainData->images[i], 1, internalFormat, createInfo->width, createInfo->height);
-        oglBackends->glNamedFramebufferTexture(swapchainData->fboIds[i], GL_COLOR_ATTACHMENT0, swapchainData->images[i], 0);
-
-        if (swapchainData->hasDepth)
-        {
-            GLenum attachment = lvn_getOglDepthStencilAttachmentTypeEnum(createInfo->depthFormat);
-            oglBackends->glNamedFramebufferTexture(swapchainData->fboIds[i], attachment, swapchainData->depthImage, 0);
-        }
-    }
-
-    // swapchain images
-    swapchainData->pTextureDatas = (LvnOglTextureData*)
-        lvn_calloc((swapchainData->imageCount + (swapchainData->depthFormat != Lvn_Format_Undefined ? 1 : 0)) * sizeof(LvnOglTextureData));
-    if (!swapchainData->pTextureDatas)
-    {
-        LVN_LOG_ERROR(swapchain->graphicsctx->coreLogger, "[opengl] failed to allocate memory for texture data for images in swapchain %p", swapchain);
-        errResult = Lvn_Result_OutOfMemory;
+        LVN_LOG_ERROR(graphicsctx->coreLogger,
+                      "[opengl] failed to populate swapchainData textures in swapchain %p",
+                      swapchain);
+        errResult = result;
         goto fail_cleanup;
-    }
-
-    swapchainData->pSwapchainTextures = (LvnTexture*) lvn_calloc(swapchainData->imageCount * sizeof(LvnTexture));
-    if (!swapchainData->pSwapchainTextures)
-    {
-        LVN_LOG_ERROR(swapchain->graphicsctx->coreLogger, "[opengl] failed to allocate memory for swapchain image views in swapchain %p", swapchain);
-        errResult = Lvn_Result_OutOfMemory;
-        goto fail_cleanup;
-    }
-
-    for (uint32_t i = 0; i < createInfo->minImageCount; i++)
-    {
-        swapchainData->pTextureDatas[i].textureId = swapchainData->images[i];
-
-        swapchainData->pSwapchainTextures[i].graphicsctx = graphicsctx;
-        swapchainData->pSwapchainTextures[i].textureData = &swapchainData->pTextureDatas[i];
-        swapchainData->pSwapchainTextures[i].width = swapchainData->width;
-        swapchainData->pSwapchainTextures[i].height = swapchainData->height;
-    }
-
-    if (swapchainData->hasDepth)
-    {
-        swapchainData->pTextureDatas[swapchainData->imageCount].textureId = swapchainData->depthImage;
-
-        swapchainData->depthTexture.graphicsctx = graphicsctx;
-        swapchainData->depthTexture.textureData = &swapchainData->pTextureDatas[swapchainData->imageCount];
-        swapchainData->depthTexture.width = swapchainData->width;
-        swapchainData->depthTexture.height = swapchainData->height;
     }
 
     swapchain->swapchainData = swapchainData;
@@ -819,16 +969,12 @@ LvnResult lvnImplOglCreateSwapchain(const LvnGraphicsContext* graphicsctx, LvnSw
 fail_cleanup:
     if (swapchainData)
     {
-        if (swapchainData->images)
+        lvn_cleanSwapchainData(oglBackends, swapchainData);
+        if (swapchainData->fboIds)
         {
-            oglBackends->glDeleteTextures(createInfo->minImageCount, swapchainData->images);
-            oglBackends->glDeleteFramebuffers(createInfo->minImageCount, swapchainData->fboIds);
-            lvn_free(swapchainData->images);
+            oglBackends->glDeleteFramebuffers(swapchainData->imageCount, swapchainData->fboIds);
             lvn_free(swapchainData->fboIds);
         }
-
-        lvn_free(swapchainData->pTextureDatas);
-        lvn_free(swapchainData->pSwapchainTextures);
         lvn_free(swapchainData);
     }
     return errResult;
@@ -839,16 +985,11 @@ void lvnImplOglDestroySwapchain(LvnSwapchain* swapchain)
     LVN_ASSERT(swapchain, "swapchain cannot be null");
 
     const LvnOpenglBackends* oglBackends = (const LvnOpenglBackends*) swapchain->graphicsctx->implData;
-
     LvnOglSwapchainData* swapchainData = (LvnOglSwapchainData*) swapchain->swapchainData;
 
-    oglBackends->glDeleteTextures(swapchainData->imageCount, swapchainData->images);
+    lvn_cleanSwapchainData(oglBackends, swapchainData);
     oglBackends->glDeleteFramebuffers(swapchainData->imageCount, swapchainData->fboIds);
-
-    lvn_free(swapchainData->images);
     lvn_free(swapchainData->fboIds);
-    lvn_free(swapchainData->pTextureDatas);
-    lvn_free(swapchainData->pSwapchainTextures);
     lvn_free(swapchainData);
 
     swapchain->swapchainData = NULL;
@@ -858,87 +999,7 @@ LvnResult lvnImplOglCreateFramebuffer(const LvnGraphicsContext* graphicsctx, Lvn
 {
     LVN_ASSERT(graphicsctx && framebuffer && createInfo, "graphicsctx, framebuffer, and createInfo cannot be null");
 
-    const LvnOpenglBackends* oglBackends = (const LvnOpenglBackends*) graphicsctx->implData;
-    const LvnOglRenderpassData* renderpassData = NULL; // (const LvnOglRenderpassData*) createInfo->renderPass->renderpassData; FIX: fix later
-
-    LvnResult errResult = Lvn_Result_Failure;
-    LvnOglFramebufferData* framebufferData = NULL;
-
-    framebufferData = (LvnOglFramebufferData*) lvn_calloc(sizeof(LvnOglFramebufferData));
-    if (!framebufferData)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
-                      "[opengl] failed to allocate memory for framebuffer data in framebuffer %p",
-                      framebuffer);
-        errResult = Lvn_Result_OutOfMemory;
-        goto fail_cleanup;
-    }
-
-    oglBackends->glCreateFramebuffers(1, &framebufferData->fboId);
-
-    for (uint32_t i = 0; i < createInfo->colorAttachmentCount; i++)
-    {
-        LvnOglTextureData* textureData = (LvnOglTextureData*) createInfo->pColorAttachments[i]->textureData;
-        oglBackends->glNamedFramebufferTexture(framebufferData->fboId, GL_COLOR_ATTACHMENT0 + i, textureData->textureId, 0);
-    }
-
-    if (createInfo->depthStencilAttachment)
-    {
-        LvnOglTextureData* textureData = (LvnOglTextureData*) createInfo->depthStencilAttachment->textureData;
-        GLenum attachment = lvn_getOglDepthStencilAttachmentTypeEnum(renderpassData->depthStencilAttachment.format);
-        oglBackends->glNamedFramebufferTexture(framebufferData->fboId, attachment, textureData->textureId, 0);
-    }
-
-    // get min between maxColorAttachments and maxDrawBuffers
-    uint32_t maxColorAttachments = (oglBackends->capabilities.maxColorAttachments > oglBackends->capabilities.maxDrawBuffers)
-        ? oglBackends->capabilities.maxDrawBuffers
-        : oglBackends->capabilities.maxColorAttachments;
-
-    if (createInfo->colorAttachmentCount > maxColorAttachments)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
-                      "[opengl] failed to create framebuffer %p | createInfo->colorAttachmentCount cannot be greater than the max supported color attachment count (%zu)",
-                      framebuffer,
-                      maxColorAttachments);
-        goto fail_cleanup;
-    }
-
-    // set opengl attachment draw buffers
-    if (createInfo->colorAttachmentCount > 1)
-    {
-        GLenum colorAttachmentBufs[32] = { GL_COLOR_ATTACHMENT0 };
-        for (uint32_t i = 1; i < createInfo->colorAttachmentCount; i++)
-            colorAttachmentBufs[i] = colorAttachmentBufs[0] + i;
-
-        oglBackends->glNamedFramebufferDrawBuffers(framebufferData->fboId, createInfo->colorAttachmentCount, colorAttachmentBufs);
-    }
-    else if (createInfo->colorAttachmentCount == 0)
-    {
-        oglBackends->glNamedFramebufferDrawBuffer(framebufferData->fboId, GL_NONE);
-    }
-
-    // multisampling
-    if (createInfo->pResolveAttachments)
-    {
-        framebufferData->multisample = true;
-        oglBackends->glCreateFramebuffers(1, &framebufferData->resolveId);
-
-        for (uint32_t i = 0; i < createInfo->colorAttachmentCount; i++)
-        {
-            LvnOglTextureData* textureData = (LvnOglTextureData*) createInfo->pResolveAttachments[i]->textureData;
-            oglBackends->glNamedFramebufferTexture(framebufferData->resolveId, GL_COLOR_ATTACHMENT0 + i, textureData->textureId, 0);
-        }
-    }
-
-    framebuffer->framebufferData = framebufferData;
-
     return Lvn_Result_Success;
-
-fail_cleanup:
-    oglBackends->glDeleteFramebuffers(1, &framebufferData->fboId);
-    oglBackends->glDeleteFramebuffers(1, &framebufferData->resolveId);
-    lvn_free(framebufferData);
-    return errResult;
 }
 
 void lvnImplOglDestroyFramebuffer(LvnFramebuffer* framebuffer)
@@ -1615,15 +1676,18 @@ LvnResult lvnImplOglCreateTexture(const LvnGraphicsContext* graphicsctx, LvnText
         oglBackends->glTextureStorage2D(textureData->textureId, 1, internalFormat, createInfo->width, createInfo->height);
     else
     {
-        oglBackends->glTextureStorage2DMultisample(textureData->textureId,
-                                                   lvn_getSampleCount(createInfo->samples),
-                                                   internalFormat,
-                                                   createInfo->width,
-                                                   createInfo->height,
-                                                   GL_TRUE);
+        oglBackends->glTextureStorage2DMultisample(
+            textureData->textureId,
+            lvn_getSampleCount(createInfo->samples),
+            internalFormat,
+            createInfo->width,
+            createInfo->height,
+            GL_TRUE);
     }
 
     oglBackends->glTextureSubImage2D(textureData->textureId, 0, 0, 0, createInfo->width, createInfo->height, dataFormat, formatType, createInfo->image);
+
+    textureData->format = createInfo->format;
 
     texture->textureData = textureData;
     texture->width = createInfo->width;
@@ -1852,11 +1916,12 @@ LvnTexture* lvnImplOglSwapchainGetImage(LvnSwapchain* swapchain, uint32_t imageI
     return &swapchainData->pSwapchainTextures[imageIndex];
 }
 
-LvnTexture* lvnImplOglSwapchainGetDepthImage(LvnSwapchain* swapchain)
+LvnTexture* lvnImplOglSwapchainGetDepthImage(LvnSwapchain* swapchain, uint32_t imageIndex)
 {
     LVN_ASSERT(swapchain, "swapchain cannot be null");
     LvnOglSwapchainData* swapchainData = (LvnOglSwapchainData*) swapchain->swapchainData;
-    return (swapchainData->hasDepth) ? &swapchainData->depthTexture : NULL;
+    LVN_ASSERT(imageIndex < swapchainData->imageCount, "image index out of bounds");
+    return (swapchainData->hasDepth) ? &swapchainData->pDepthTextures[imageIndex] : NULL;
 }
 
 LvnResult lvnImplOglSwapchainResize(LvnSwapchain* swapchain, uint32_t width, uint32_t height)
@@ -1866,50 +1931,19 @@ LvnResult lvnImplOglSwapchainResize(LvnSwapchain* swapchain, uint32_t width, uin
     const LvnOpenglBackends* oglBackends = (const LvnOpenglBackends*) swapchain->graphicsctx->implData;
     LvnOglSwapchainData* swapchainData = (LvnOglSwapchainData*) swapchain->swapchainData;
 
-    swapchainData->width = width;
-    swapchainData->height = height;
-
-    GLenum internalFormat = s_OglFormatTypes[swapchainData->format].internalFormat;
-    GLenum depthInternalFormat = s_OglFormatTypes[swapchainData->depthFormat].internalFormat;
-
-    // recreate swapchain resources
-    oglBackends->glDeleteTextures(swapchainData->imageCount, swapchainData->images);
-    oglBackends->glCreateTextures(GL_TEXTURE_2D, swapchainData->imageCount, swapchainData->images);
-
-    if (swapchainData->hasDepth)
-    {
-        oglBackends->glDeleteTextures(1, &swapchainData->depthImage);
-        oglBackends->glCreateTextures(GL_TEXTURE_2D, 1, &swapchainData->depthImage);
-        oglBackends->glTextureStorage2D(swapchainData->depthImage, 1, depthInternalFormat, width, height);
-    }
-
-    // update images
-    for (uint32_t i = 0; i < swapchainData->imageCount; i++)
-    {
-        oglBackends->glTextureStorage2D(swapchainData->images[i], 1, internalFormat, width, height);
-        oglBackends->glNamedFramebufferTexture(swapchainData->fboIds[i], GL_COLOR_ATTACHMENT0, swapchainData->images[i], 0);
-
-        if (swapchainData->hasDepth)
-        {
-            GLenum attachment = lvn_getOglDepthStencilAttachmentTypeEnum(swapchainData->depthFormat);
-            oglBackends->glNamedFramebufferTexture(swapchainData->fboIds[i], attachment, swapchainData->depthImage, 0);
-        }
-
-        swapchainData->pTextureDatas[i].textureId = swapchainData->images[i];
-        swapchainData->pSwapchainTextures[i].width = swapchainData->width;
-        swapchainData->pSwapchainTextures[i].height = swapchainData->height;
-    }
-
-    if (swapchainData->hasDepth)
-    {
-        swapchainData->pTextureDatas[swapchainData->imageCount].textureId = swapchainData->depthImage;
-        swapchainData->depthTexture.width = swapchainData->width;
-        swapchainData->depthTexture.height = swapchainData->height;
-    }
-
     // update extent
     swapchain->extent.width = width;
     swapchain->extent.height = height;
+    swapchainData->width = width;
+    swapchainData->height = height;
+
+    lvn_cleanSwapchainData(oglBackends, swapchainData);
+    LvnResult result = lvn_populateSwapchainDataImages(oglBackends, swapchainData);
+    if (result != Lvn_Result_Success)
+    {
+        LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[opengl] failed to populate swapchain data images during swapchain resize %p", swapchain);
+        return result;
+    }
 
     // surface
     oglBackends->ogllSurfaceResize(oglBackends, swapchainData->surface, (int)width, (int)height);
@@ -2366,36 +2400,39 @@ LvnResult lvnImplOglRenderPresent(const LvnGraphicsContext* graphicsctx, const L
     return Lvn_Result_Success;
 }
 
-void lvnCmdBuffImplOglCmdBeginRenderPass(void* data)
+void lvnCmdBuffImplOglCmdBeginRendering(void* data)
 {
     LVN_ASSERT(data, "data cannot be null");
 
     const LvnOglCmdBuffBeginRenderPassData* cmdData = (const LvnOglCmdBuffBeginRenderPassData*) data;
-    const LvnOpenglBackends* oglBackends = (const LvnOpenglBackends*) cmdData->commandBuffer->graphicsctx->implData;
+    LvnOpenglBackends* oglBackends = (LvnOpenglBackends*) cmdData->commandBuffer->graphicsctx->implData;
     const LvnRenderingInfo renderingInfo = cmdData->renderingInfo;
 
-    /*
+    if (lvn_configureFramebuffer(oglBackends, &oglBackends->renderFramebuffer, &renderingInfo) != Lvn_Result_Success)
+        return;
+
     // set clear color/depth values
-    for (uint32_t i = 0; i < beginInfo.clearColorValueCount; i++)
+    for (uint32_t i = 0; i < renderingInfo.colorAttachmentCount; i++)
     {
-        if (renderpassData->colorAttachments[i].loadOp == Lvn_AttachmentLoadOp_Clear)
-            oglBackends->glClearNamedFramebufferfv(framebufferData->fboId, GL_COLOR, i, beginInfo.pClearColorValues[i].float32);
+        if (renderingInfo.pColorAttachments[i].loadOp == Lvn_AttachmentLoadOp_Clear)
+            oglBackends->glClearNamedFramebufferfv(oglBackends->renderFramebuffer.fboId, GL_COLOR, i, renderingInfo.pColorAttachments[i].clearValue.color.float32);
     }
 
-    if (renderpassData->hasDepth)
+    if (renderingInfo.depthAttachment)
     {
-        if (renderpassData->depthStencilAttachment.format == Lvn_Format_D32_FLOAT)
-            oglBackends->glClearNamedFramebufferfv(framebufferData->fboId, GL_DEPTH, 0, &beginInfo.clearDepthStencilValue.depth);
-        else if (renderpassData->depthStencilAttachment.format == Lvn_Format_D24_UNORM_S8_UINT)
-            oglBackends->glClearNamedFramebufferfi(framebufferData->fboId, GL_DEPTH_STENCIL, 0, beginInfo.clearDepthStencilValue.depth, beginInfo.clearDepthStencilValue.stencil);
+        const LvnOglTextureData* textureData = (const LvnOglTextureData*) renderingInfo.depthAttachment->image->textureData;
+
+        if (textureData->format == Lvn_Format_D32_FLOAT || textureData->format == Lvn_Format_D16_UNORM)
+            oglBackends->glClearNamedFramebufferfv(oglBackends->renderFramebuffer.fboId, GL_DEPTH, 0, &renderingInfo.depthAttachment->clearValue.depthStencil.depth);
+        else if (textureData->format == Lvn_Format_D24_UNORM_S8_UINT || textureData->format == Lvn_Format_D32_FLOAT_S8_UINT)
+            oglBackends->glClearNamedFramebufferfi(oglBackends->renderFramebuffer.fboId, GL_DEPTH_STENCIL, 0, renderingInfo.depthAttachment->clearValue.depthStencil.depth, renderingInfo.depthAttachment->clearValue.depthStencil.stencil);
     }
 
     // begin framebuffer
-    oglBackends->glBindFramebuffer(GL_FRAMEBUFFER, framebufferData->fboId);
-    */
+    oglBackends->glBindFramebuffer(GL_FRAMEBUFFER, oglBackends->renderFramebuffer.fboId);
 }
 
-void lvnCmdBuffImplOglCmdEndRenderPass(void* data)
+void lvnCmdBuffImplOglCmdEndRendering(void* data)
 {
     LVN_ASSERT(data, "data cannot be null");
 

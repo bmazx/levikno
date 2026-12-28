@@ -128,8 +128,8 @@ static LvnResult lvn_wglCreateSurface(const LvnGraphicsContext* graphicsctx, con
     // create context attribs
     const int contextAttribs[] =
     {
-        WGL_CONTEXT_MAJOR_VERSION_ARB, 4,
-        WGL_CONTEXT_MINOR_VERSION_ARB, 3,
+        WGL_CONTEXT_MAJOR_VERSION_ARB, LVN_OGL_CONTEXT_MAJOR,
+        WGL_CONTEXT_MINOR_VERSION_ARB, LVN_OGL_CONTEXT_MINOR,
         WGL_CONTEXT_PROFILE_MASK_ARB,
         WGL_CONTEXT_CORE_PROFILE_BIT_ARB,
         WGL_CONTEXT_FLAGS_ARB,
@@ -181,7 +181,7 @@ LvnResult lvnWglLoaderInit(LvnOpenglBackends* oglBackends, const LvnPlatformData
 
     // load shared library module
     wglLoader->wingdiHandle = lvn_platformLoadModule(s_WingdiLibName);
-    
+
     if (!wglLoader->wingdiHandle)
     {
         LVN_LOG_ERROR(oglBackends->graphicsctx->coreLogger, "[wgl] failed to load wingdi shared library");

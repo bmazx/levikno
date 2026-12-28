@@ -370,13 +370,23 @@ static LvnResult lvn_createSwapchainData(const LvnVulkanBackends* vkBackends, Lv
     LVN_ASSERT(vkBackends && swapchainData && createInfo, "vkBackends, swapchain, and createInfo cannot be null");
     LVN_ASSERT(createInfo->surface && createInfo->physicalDevice && createInfo->queueFamilyIndices, "createInfo->surface, createInfo->physicalDevice, and createInfo->queueFamilyIndices cannot be null");
 
-    VkSwapchainKHR swapchain = VK_NULL_HANDLE;
-    VkImage* swapchainImages = NULL;
-    VkImageView* swapchainImageViews = NULL;
-    uint32_t swapchainImageCount = 0;
-    VkImage depthImage = VK_NULL_HANDLE;
-    VkImageView depthImageView = VK_NULL_HANDLE;
-    VmaAllocation depthImageMemory = NULL;
+    LVN_ASSERT(swapchainData->pImages == NULL, "swapchainData->pImages must be null");
+    LVN_ASSERT(swapchainData->pImageViews == NULL, "swapchainData->pImageViews must be null");
+    LVN_ASSERT(swapchainData->pDepthImages == NULL, "swapchainData->pDepthImages must be null");
+    LVN_ASSERT(swapchainData->pDepthImageViews == NULL, "swapchainData->pDepthImageViews must be null");
+    LVN_ASSERT(swapchainData->pDepthImageMemories == NULL, "swapchainData->pDepthImageMemories must be null");
+    LVN_ASSERT(swapchainData->pTextureDatas == NULL, "swapchainData->pTextureDatas must be null");
+    LVN_ASSERT(swapchainData->pDepthTextureDatas == NULL, "swapchainData->pDepthTextureDatas must be null");
+    LVN_ASSERT(swapchainData->pTextures == NULL, "swapchainData->pTextures must be null");
+    LVN_ASSERT(swapchainData->pDepthTextures == NULL, "swapchainData->pDepthTextures must be null");
+
+    LvnResult errResult = Lvn_Result_Failure;
+
+    swapchainData->surface = createInfo->surface;
+    swapchainData->format = createInfo->surfaceFormat;
+    swapchainData->depthFormat = createInfo->depthFormat;
+    swapchainData->presentMode = createInfo->presentMode;
+    swapchainData->hasDepth = createInfo->depthFormat != VK_FORMAT_UNDEFINED;
 
     // check for swapchain capabilitie support
     VkSurfaceCapabilitiesKHR capabilities;
@@ -393,16 +403,16 @@ static LvnResult lvn_createSwapchainData(const LvnVulkanBackends* vkBackends, Lv
     }
 
     // choose swapchain extent
-    VkExtent2D extent = capabilities.currentExtent;
+    swapchainData->extent = capabilities.currentExtent;
     if (capabilities.currentExtent.width == UINT32_MAX)
     {
         // clamp extent values between min and max image extent
-        extent.width = (createInfo->width > capabilities.maxImageExtent.width)
+        swapchainData->extent.width = (createInfo->width > capabilities.maxImageExtent.width)
             ? capabilities.maxImageExtent.width
             : (createInfo->width < capabilities.minImageExtent.width)
             ? capabilities.minImageExtent.width
             : createInfo->width;
-        extent.height = (createInfo->height > capabilities.maxImageExtent.height)
+        swapchainData->extent.height = (createInfo->height > capabilities.maxImageExtent.height)
             ? capabilities.maxImageExtent.height
             : (createInfo->height < capabilities.minImageExtent.height)
             ? capabilities.minImageExtent.height
@@ -442,7 +452,7 @@ static LvnResult lvn_createSwapchainData(const LvnVulkanBackends* vkBackends, Lv
         .minImageCount = imageCount,
         .imageFormat = createInfo->surfaceFormat,
         .imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, /* NOTE: support other colorspace in future? */
-        .imageExtent = extent,
+        .imageExtent = swapchainData->extent,
         .imageArrayLayers = 1,
         .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
         .preTransform = capabilities.currentTransform,
@@ -466,24 +476,42 @@ static LvnResult lvn_createSwapchainData(const LvnVulkanBackends* vkBackends, Lv
         swapchainCreateInfo.pQueueFamilyIndices = NULL;
     }
 
-    if (vkBackends->vkCreateSwapchainKHR(vkBackends->device, &swapchainCreateInfo, NULL, &swapchain) != VK_SUCCESS)
+    if (vkBackends->vkCreateSwapchainKHR(vkBackends->device, &swapchainCreateInfo, NULL, &swapchainData->swapchain) != VK_SUCCESS)
     {
         LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to create swapchain");
         goto fail_cleanup;
     }
 
     // get swapchain images
-    vkBackends->vkGetSwapchainImagesKHR(vkBackends->device, swapchain, &swapchainImageCount, NULL);
-    swapchainImages = (VkImage*) lvn_calloc(swapchainImageCount * sizeof(VkImage));
-    vkBackends->vkGetSwapchainImagesKHR(vkBackends->device, swapchain, &swapchainImageCount, swapchainImages);
+    vkBackends->vkGetSwapchainImagesKHR(vkBackends->device, swapchainData->swapchain, &swapchainData->imageCount, NULL);
+    swapchainData->pImages = (VkImage*) lvn_calloc(swapchainData->imageCount * sizeof(VkImage));
+    if (!swapchainData->pImages)
+    {
+        LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to allocate memory for swapchain images array");
+        errResult = Lvn_Result_OutOfMemory;
+        goto fail_cleanup;
+    }
+
+    if (vkBackends->vkGetSwapchainImagesKHR(vkBackends->device, swapchainData->swapchain, &swapchainData->imageCount, swapchainData->pImages) != VK_SUCCESS)
+    {
+        LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to get swapchain images from swapchain");
+        goto fail_cleanup;
+    }
 
     // get swapchain image views
-    swapchainImageViews = (VkImageView*) lvn_calloc(swapchainImageCount * sizeof(VkImageView));
-    for (uint32_t i = 0; i < swapchainImageCount; i++)
+    swapchainData->pImageViews = (VkImageView*) lvn_calloc(swapchainData->imageCount * sizeof(VkImageView));
+    if (!swapchainData->pImageViews)
+    {
+        LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to allocate memory for swapchain images views array");
+        errResult = Lvn_Result_OutOfMemory;
+        goto fail_cleanup;
+    }
+
+    for (uint32_t i = 0; i < swapchainData->imageCount; i++)
     {
         VkImageViewCreateInfo imageViewCreateInfo = {0};
         imageViewCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        imageViewCreateInfo.image = swapchainImages[i];
+        imageViewCreateInfo.image = swapchainData->pImages[i];
         imageViewCreateInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
         imageViewCreateInfo.format = createInfo->surfaceFormat;
         imageViewCreateInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
@@ -496,74 +524,157 @@ static LvnResult lvn_createSwapchainData(const LvnVulkanBackends* vkBackends, Lv
         imageViewCreateInfo.subresourceRange.baseArrayLayer = 0;
         imageViewCreateInfo.subresourceRange.layerCount = 1;
 
-        if (vkBackends->vkCreateImageView(vkBackends->device, &imageViewCreateInfo, NULL, &swapchainImageViews[i]) != VK_SUCCESS)
+        if (vkBackends->vkCreateImageView(vkBackends->device, &imageViewCreateInfo, NULL, &swapchainData->pImageViews[i]) != VK_SUCCESS)
         {
             LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to create swapchain image views");
             goto fail_cleanup;
         }
     }
 
-    // swapchain depth image
-    if (createInfo->depthFormat != VK_FORMAT_UNDEFINED)
+    // depth images
+    if (swapchainData->hasDepth)
     {
-        if (lvn_createImage(vkBackends, &depthImage, &depthImageMemory,
-                        extent.width, extent.height, createInfo->depthFormat,
-                        VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_SAMPLE_COUNT_1_BIT, VMA_MEMORY_USAGE_GPU_ONLY) != Lvn_Result_Success)
+        swapchainData->pDepthImages = (VkImage*) lvn_calloc(swapchainData->imageCount * sizeof(VkImage));
+        if (!swapchainData->pDepthImages)
         {
-            LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to create depth image");
+            LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to allocate memory for swapchain depth images array");
+            errResult = Lvn_Result_OutOfMemory;
+            goto fail_cleanup;
+        }
+        swapchainData->pDepthImageViews = (VkImageView*) lvn_calloc(swapchainData->imageCount * sizeof(VkImageView));
+        if (!swapchainData->pDepthImageViews)
+        {
+            LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to allocate memory for swapchain depth images views array");
+            errResult = Lvn_Result_OutOfMemory;
+            goto fail_cleanup;
+        }
+        swapchainData->pDepthImageMemories = (VmaAllocation*) lvn_calloc(swapchainData->imageCount * sizeof(VmaAllocation));
+        if (!swapchainData->pDepthImageMemories)
+        {
+            LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to allocate memory for swapchain depth images memory array");
+            errResult = Lvn_Result_OutOfMemory;
             goto fail_cleanup;
         }
 
-        VkImageViewCreateInfo depthViewCreateInfo = {
-            .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-            .image = depthImage,
-            .viewType = VK_IMAGE_VIEW_TYPE_2D,
-            .format = createInfo->depthFormat,
-            .components.r = VK_COMPONENT_SWIZZLE_IDENTITY,
-            .components.g = VK_COMPONENT_SWIZZLE_IDENTITY,
-            .components.b = VK_COMPONENT_SWIZZLE_IDENTITY,
-            .components.a = VK_COMPONENT_SWIZZLE_IDENTITY,
-            .subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT,
-            .subresourceRange.baseMipLevel = 0,
-            .subresourceRange.levelCount = 1,
-            .subresourceRange.baseArrayLayer = 0,
-            .subresourceRange.layerCount = 1,
-        };
-
-        if(vkBackends->vkCreateImageView(vkBackends->device, &depthViewCreateInfo, NULL, &depthImageView) != VK_SUCCESS)
+        for (uint32_t i = 0; i < swapchainData->imageCount; i++)
         {
-            LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to create depth image view");
-            goto fail_cleanup;
-        }
+            if (lvn_createImage(
+                vkBackends,
+                &swapchainData->pDepthImages[i],
+                &swapchainData->pDepthImageMemories[i],
+                swapchainData->extent.width,
+                swapchainData->extent.height,
+                createInfo->depthFormat,
+                VK_IMAGE_TILING_OPTIMAL,
+                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                VK_SAMPLE_COUNT_1_BIT,
+                VMA_MEMORY_USAGE_GPU_ONLY) != Lvn_Result_Success)
+            {
+                LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to create depth image");
+                goto fail_cleanup;
+            }
 
-        lvn_transitionImageLayout(vkBackends, depthImage, createInfo->depthFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, 1);
+            VkImageViewCreateInfo depthViewCreateInfo = {
+                .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+                .image = swapchainData->pDepthImages[i],
+                .viewType = VK_IMAGE_VIEW_TYPE_2D,
+                .format = createInfo->depthFormat,
+                .components.r = VK_COMPONENT_SWIZZLE_IDENTITY,
+                .components.g = VK_COMPONENT_SWIZZLE_IDENTITY,
+                .components.b = VK_COMPONENT_SWIZZLE_IDENTITY,
+                .components.a = VK_COMPONENT_SWIZZLE_IDENTITY,
+                .subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT,
+                .subresourceRange.baseMipLevel = 0,
+                .subresourceRange.levelCount = 1,
+                .subresourceRange.baseArrayLayer = 0,
+                .subresourceRange.layerCount = 1,
+            };
+
+            if(vkBackends->vkCreateImageView(vkBackends->device, &depthViewCreateInfo, NULL, &swapchainData->pDepthImageViews[i]) != VK_SUCCESS)
+            {
+                LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to create depth image view");
+                goto fail_cleanup;
+            }
+
+            lvn_transitionImageLayout(vkBackends, swapchainData->pDepthImages[i], createInfo->depthFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, 1);
+        }
     }
 
-    swapchainData->surface = createInfo->surface;
-    swapchainData->swapchain = swapchain;
-    swapchainData->swapchainFormat = createInfo->surfaceFormat;
-    swapchainData->depthFormat = createInfo->depthFormat;
-    swapchainData->presentMode = createInfo->presentMode;
-    swapchainData->swapchainExtent = extent;
-    swapchainData->swapchainImageCount = swapchainImageCount;
-    swapchainData->swapchainImages = swapchainImages;
-    swapchainData->swapchainImageViews = swapchainImageViews;
-    swapchainData->depthImage = depthImage;
-    swapchainData->depthImageView = depthImageView;
-    swapchainData->depthImageMemory = depthImageMemory;
+    // create texture datas
+    swapchainData->pTextureDatas = (LvnVkTextureData*) lvn_calloc((swapchainData->imageCount) * sizeof(LvnVkTextureData));
+    if (!swapchainData->pTextureDatas)
+    {
+        LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to allocate memory for texture data array");
+        errResult = Lvn_Result_OutOfMemory;
+        goto fail_cleanup;
+    }
+
+    swapchainData->pTextures = (LvnTexture*) lvn_calloc(swapchainData->imageCount * sizeof(LvnTexture));
+    if (!swapchainData->pTextures)
+    {
+        LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to allocate memory for swapchain textures array");
+        errResult = Lvn_Result_OutOfMemory;
+        goto fail_cleanup;
+    }
+
+    if (swapchainData->hasDepth)
+    {
+        swapchainData->pDepthTextureDatas = (LvnVkTextureData*) lvn_calloc((swapchainData->imageCount) * sizeof(LvnVkTextureData));
+        if (!swapchainData->pDepthTextureDatas)
+        {
+            LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to allocate memory for depth texture data array");
+            errResult = Lvn_Result_OutOfMemory;
+            goto fail_cleanup;
+        }
+
+        swapchainData->pDepthTextures = (LvnTexture*) lvn_calloc(swapchainData->imageCount * sizeof(LvnTexture));
+        if (!swapchainData->pDepthTextures)
+        {
+            LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger, "[vulkan] failed to allocate memory for swapchain depth textures array");
+            errResult = Lvn_Result_OutOfMemory;
+            goto fail_cleanup;
+        }
+    }
+
+    for (uint32_t i = 0; i < swapchainData->imageCount; i++)
+    {
+        swapchainData->pTextureDatas[i].image = swapchainData->pImages[i];
+        swapchainData->pTextureDatas[i].imageView = swapchainData->pImageViews[i];
+        swapchainData->pTextureDatas[i].imageLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        swapchainData->pTextureDatas[i].pipelineStageFlags = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+        swapchainData->pTextureDatas[i].accessFlags = VK_ACCESS_NONE;
+        swapchainData->pTextureDatas[i].format = swapchainData->format;
+        swapchainData->pTextureDatas[i].width = swapchainData->extent.width;
+        swapchainData->pTextureDatas[i].height = swapchainData->extent.height;
+
+        swapchainData->pTextures[i].graphicsctx = vkBackends->graphicsctx;
+        swapchainData->pTextures[i].textureData = &swapchainData->pTextureDatas[i];
+        swapchainData->pTextures[i].width = swapchainData->extent.width;
+        swapchainData->pTextures[i].height = swapchainData->extent.height;
+
+        if (swapchainData->hasDepth)
+        {
+            swapchainData->pDepthTextureDatas[i].image = swapchainData->pDepthImages[i];
+            swapchainData->pDepthTextureDatas[i].imageView = swapchainData->pDepthImageViews[i];
+            swapchainData->pDepthTextureDatas[i].imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+            swapchainData->pDepthTextureDatas[i].pipelineStageFlags = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+            swapchainData->pDepthTextureDatas[i].accessFlags = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+            swapchainData->pDepthTextureDatas[i].format = swapchainData->depthFormat;
+            swapchainData->pDepthTextureDatas[i].width = swapchainData->extent.width;
+            swapchainData->pDepthTextureDatas[i].height = swapchainData->extent.height;
+
+            swapchainData->pDepthTextures[i].graphicsctx = vkBackends->graphicsctx;
+            swapchainData->pDepthTextures[i].textureData = &swapchainData->pDepthTextureDatas[i];
+            swapchainData->pDepthTextures[i].width = swapchainData->extent.width;
+            swapchainData->pDepthTextures[i].height = swapchainData->extent.height;
+        }
+    }
 
     return Lvn_Result_Success;
 
 fail_cleanup:
-    for (uint32_t i = 0; i < swapchainImageCount; i++)
-        vkBackends->vkDestroyImageView(vkBackends->device, swapchainImageViews[i], NULL);
-    vkBackends->vkDestroySwapchainKHR(vkBackends->device, swapchain, NULL);
-    vkBackends->vkDestroyImageView(vkBackends->device, depthImageView, NULL);
-    vkBackends->vkDestroyImage(vkBackends->device, depthImage, NULL);
-    vmaFreeMemory(vkBackends->vmaAllocator, depthImageMemory);
-    lvn_free(swapchainImageViews);
-    lvn_free(swapchainImages);
-    return Lvn_Result_Failure;
+    lvn_cleanSwapchainData(vkBackends, swapchainData);
+    return errResult;
 }
 
 static void lvn_cleanSwapchainData(const LvnVulkanBackends* vkBackends, LvnVkSwapchainData* swapchainData)
@@ -573,29 +684,36 @@ static void lvn_cleanSwapchainData(const LvnVulkanBackends* vkBackends, LvnVkSwa
     vkBackends->vkDeviceWaitIdle(vkBackends->device);
 
     // swapchain image views
-    for (uint32_t i = 0; i < swapchainData->swapchainImageCount; i++)
-        vkBackends->vkDestroyImageView(vkBackends->device, swapchainData->swapchainImageViews[i], NULL);
+    for (uint32_t i = 0; i < swapchainData->imageCount; i++)
+    {
+        vkBackends->vkDestroyImageView(vkBackends->device, swapchainData->pImageViews[i], NULL);
+        vkBackends->vkDestroyImageView(vkBackends->device, swapchainData->pDepthImageViews[i], NULL);
+        vkBackends->vkDestroyImage(vkBackends->device, swapchainData->pDepthImages[i], NULL);
+        vmaFreeMemory(vkBackends->vmaAllocator, swapchainData->pDepthImageMemories[i]);
+    }
 
     // swapchain images
-    lvn_free(swapchainData->swapchainImageViews);
-    lvn_free(swapchainData->swapchainImages);
-
-    // depth image/view
-    vkBackends->vkDestroyImage(vkBackends->device, swapchainData->depthImage, NULL);
-    vkBackends->vkDestroyImageView(vkBackends->device, swapchainData->depthImageView, NULL);
-    vmaFreeMemory(vkBackends->vmaAllocator, swapchainData->depthImageMemory);
+    lvn_free(swapchainData->pImages);
+    lvn_free(swapchainData->pImageViews);
+    lvn_free(swapchainData->pDepthImages);
+    lvn_free(swapchainData->pDepthImageViews);
+    lvn_free(swapchainData->pDepthImageMemories);
 
     // swapchain data
     lvn_free(swapchainData->pTextureDatas);
-    lvn_free(swapchainData->pSwapchainTextures);
+    lvn_free(swapchainData->pDepthTextureDatas);
+    lvn_free(swapchainData->pTextures);
+    lvn_free(swapchainData->pDepthTextures);
 
-    swapchainData->swapchainImages = NULL;
-    swapchainData->swapchainImageViews = NULL;
-    swapchainData->depthImage = VK_NULL_HANDLE;
-    swapchainData->depthImageView = VK_NULL_HANDLE;
-    swapchainData->depthImageMemory = NULL;
+    swapchainData->pImages = NULL;
+    swapchainData->pImageViews = NULL;
+    swapchainData->pDepthImages = NULL;
+    swapchainData->pDepthImageViews = NULL;
+    swapchainData->pDepthImageMemories = NULL;
     swapchainData->pTextureDatas = NULL;
-    swapchainData->pSwapchainTextures = NULL;
+    swapchainData->pDepthTextureDatas = NULL;
+    swapchainData->pTextures = NULL;
+    swapchainData->pDepthTextures = NULL;
 }
 
 static VkShaderStageFlagBits lvn_getVkShaderStageEnum(LvnShaderStageFlagBits stage)
@@ -2425,7 +2543,6 @@ LvnResult lvnImplVkCreateSwapchain(const LvnGraphicsContext* graphicsctx, LvnSwa
     }
 
     LvnResult result = lvn_createSwapchainData(vkBackends, swapchainData, &swapchainCreateInfo);
-
     if (result != Lvn_Result_Success)
     {
         LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to create swapchain data for swapchain %p", swapchain);
@@ -2433,63 +2550,10 @@ LvnResult lvnImplVkCreateSwapchain(const LvnGraphicsContext* graphicsctx, LvnSwa
         goto fail_cleanup;
     }
 
-    // create textures
-    swapchainData->pTextureDatas = (LvnVkTextureData*)
-        lvn_calloc((swapchainData->swapchainImageCount + (swapchainData->depthFormat != VK_FORMAT_UNDEFINED ? 1 : 0)) * sizeof(LvnVkTextureData));
-    if (!swapchainData->pTextureDatas)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to allocate memory for texture data for images in swapchain %p", swapchain);
-        errResult = Lvn_Result_OutOfMemory;
-        goto fail_cleanup;
-    }
-
-    swapchainData->pSwapchainTextures = (LvnTexture*) lvn_calloc(swapchainData->swapchainImageCount * sizeof(LvnTexture));
-    if (!swapchainData->pSwapchainTextures)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to allocate memory for swapchain image views in swapchain %p", swapchain);
-        errResult = Lvn_Result_OutOfMemory;
-        goto fail_cleanup;
-    }
-
-    for (uint32_t i = 0; i < swapchainData->swapchainImageCount; i++)
-    {
-        swapchainData->pTextureDatas[i].image = swapchainData->swapchainImages[i];
-        swapchainData->pTextureDatas[i].imageView = swapchainData->swapchainImageViews[i];
-        swapchainData->pTextureDatas[i].imageLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-        swapchainData->pTextureDatas[i].pipelineStageFlags = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
-        swapchainData->pTextureDatas[i].accessFlags = VK_ACCESS_NONE;
-        swapchainData->pTextureDatas[i].format = swapchainData->swapchainFormat;
-        swapchainData->pTextureDatas[i].width = swapchainData->swapchainExtent.width;
-        swapchainData->pTextureDatas[i].height = swapchainData->swapchainExtent.height;
-
-        swapchainData->pSwapchainTextures[i].graphicsctx = graphicsctx;
-        swapchainData->pSwapchainTextures[i].textureData = &swapchainData->pTextureDatas[i];
-        swapchainData->pSwapchainTextures[i].width = swapchainData->swapchainExtent.width;
-        swapchainData->pSwapchainTextures[i].height = swapchainData->swapchainExtent.height;
-    }
-
-    if (swapchainData->depthFormat != VK_FORMAT_UNDEFINED)
-    {
-        // use last texture data in pTextureDatas as depth texture data using swapchainImageCount
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].image = swapchainData->depthImage;
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].imageView = swapchainData->depthImageView;
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].pipelineStageFlags = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].accessFlags = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].format = swapchainData->depthFormat;
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].width = swapchainData->swapchainExtent.width;
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].height = swapchainData->swapchainExtent.height;
-
-        swapchainData->depthTexture.graphicsctx = graphicsctx;
-        swapchainData->depthTexture.textureData = &swapchainData->pTextureDatas[swapchainData->swapchainImageCount];
-        swapchainData->depthTexture.width = swapchainData->swapchainExtent.width;
-        swapchainData->depthTexture.height = swapchainData->swapchainExtent.height;
-    }
-
     swapchain->swapchainData = swapchainData;
-    swapchain->format = lvn_getLvnFormatEnum(swapchainData->swapchainFormat);
-    swapchain->extent.width = swapchainData->swapchainExtent.width;
-    swapchain->extent.height = swapchainData->swapchainExtent.height;
+    swapchain->format = lvn_getLvnFormatEnum(swapchainData->format);
+    swapchain->extent.width = swapchainData->extent.width;
+    swapchain->extent.height = swapchainData->extent.height;
 
     return Lvn_Result_Success;
 
@@ -2497,18 +2561,7 @@ fail_cleanup:
     if (swapchainData)
     {
         vkBackends->vkDestroySwapchainKHR(vkBackends->device, swapchainData->swapchain, NULL);
-
-        for (uint32_t i = 0; i < swapchainData->swapchainImageCount; i++)
-            vkBackends->vkDestroyImageView(vkBackends->device, swapchainData->swapchainImageViews[i], NULL);
-
-        vkBackends->vkDestroyImage(vkBackends->device, swapchainData->depthImage, NULL);
-        vkBackends->vkDestroyImageView(vkBackends->device, swapchainData->depthImageView, NULL);
-        vmaFreeMemory(vkBackends->vmaAllocator, swapchainData->depthImageMemory);
-
-        lvn_free(swapchainData->swapchainImageViews);
-        lvn_free(swapchainData->swapchainImages);
-        lvn_free(swapchainData->pTextureDatas);
-        lvn_free(swapchainData->pSwapchainTextures);
+        lvn_cleanSwapchainData(vkBackends, swapchainData);
         lvn_free(swapchainData);
     }
     return errResult;
@@ -2529,8 +2582,7 @@ void lvnImplVkDestroySwapchain(LvnSwapchain* swapchain)
     vkBackends->vkDestroySwapchainKHR(vkBackends->device, swapchainData->swapchain, NULL);
 
     // swapchain data struct
-    lvn_free(swapchain->swapchainData);
-
+    lvn_free(swapchainData);
     swapchain->swapchainData = NULL;
 }
 
@@ -4256,22 +4308,23 @@ uint32_t lvnImplVkSwapchainGetImageCount(const LvnSwapchain* swapchain)
 {
     LVN_ASSERT(swapchain, "swapchain cannot be null");
     LvnVkSwapchainData* swapchainData = (LvnVkSwapchainData*) swapchain->swapchainData;
-    return swapchainData->swapchainImageCount;
+    return swapchainData->imageCount;
 }
 
 LvnTexture* lvnImplVkSwapchainGetImage(LvnSwapchain* swapchain, uint32_t imageIndex)
 {
     LVN_ASSERT(swapchain, "swapchain cannot be null");
     LvnVkSwapchainData* swapchainData = (LvnVkSwapchainData*) swapchain->swapchainData;
-    LVN_ASSERT(imageIndex < swapchainData->swapchainImageCount, "image index out of bounds");
-    return &swapchainData->pSwapchainTextures[imageIndex];
+    LVN_ASSERT(imageIndex < swapchainData->imageCount, "image index out of bounds");
+    return &swapchainData->pTextures[imageIndex];
 }
 
-LvnTexture* lvnImplVkSwapchainGetDepthImage(LvnSwapchain* swapchain)
+LvnTexture* lvnImplVkSwapchainGetDepthImage(LvnSwapchain* swapchain, uint32_t imageIndex)
 {
     LVN_ASSERT(swapchain, "swapchain cannot be null");
     LvnVkSwapchainData* swapchainData = (LvnVkSwapchainData*) swapchain->swapchainData;
-    return (swapchainData->depthFormat != VK_FORMAT_UNDEFINED) ? &swapchainData->depthTexture : NULL;
+    LVN_ASSERT(imageIndex < swapchainData->imageCount, "image index out of bounds");
+    return (swapchainData->hasDepth) ? &swapchainData->pDepthTextures[imageIndex] : NULL;
 }
 
 LvnResult lvnImplVkSwapchainResize(LvnSwapchain* swapchain, uint32_t width, uint32_t height)
@@ -4282,9 +4335,9 @@ LvnResult lvnImplVkSwapchainResize(LvnSwapchain* swapchain, uint32_t width, uint
 
     vkBackends->vkDeviceWaitIdle(vkBackends->device);
 
-    LvnResult errResult = Lvn_Result_Failure;
     LvnVkSwapchainData* swapchainData = (LvnVkSwapchainData*) swapchain->swapchainData;
     VkSurfaceKHR surface = (VkSurfaceKHR) swapchainData->surface;
+    LvnResult errResult = Lvn_Result_Failure;
 
     // clean swapchain resources
     lvn_cleanSwapchainData(vkBackends, swapchainData);
@@ -4296,13 +4349,13 @@ LvnResult lvnImplVkSwapchainResize(LvnSwapchain* swapchain, uint32_t width, uint
     LvnVkSwapChainCreateInfo swapchainCreateInfo = {
         .physicalDevice = vkBackends->physicalDevice,
         .surface = surface,
-        .surfaceFormat = swapchainData->swapchainFormat,
+        .surfaceFormat = swapchainData->format,
         .depthFormat = swapchainData->depthFormat,
         .presentMode = swapchainData->presentMode,
         .queueFamilyIndices = &vkBackends->queueFamilyIndices,
         .width = width,
         .height = height,
-        .minImageCount = swapchainData->swapchainImageCount,
+        .minImageCount = swapchainData->imageCount,
     };
 
     // create new swapchain
@@ -4311,69 +4364,16 @@ LvnResult lvnImplVkSwapchainResize(LvnSwapchain* swapchain, uint32_t width, uint
         LVN_LOG_ERROR(vkBackends->graphicsctx->coreLogger,
                       "[vulkan] failed to recreate swapchain %p",
                       swapchain);
-        return Lvn_Result_Failure;
+        goto fail_cleanup;
     }
 
     // destroy old swapchain
     vkBackends->vkDestroySwapchainKHR(vkBackends->device, swapchainData->oldSwapchain, NULL);
     swapchainData->oldSwapchain = VK_NULL_HANDLE;
 
-    // update image views
-    swapchainData->pTextureDatas = (LvnVkTextureData*)
-        lvn_calloc((swapchainData->swapchainImageCount + (swapchainData->depthFormat != VK_FORMAT_UNDEFINED ? 1 : 0)) * sizeof(LvnVkTextureData));
-    if (!swapchainData->pTextureDatas)
-    {
-        LVN_LOG_ERROR(swapchain->graphicsctx->coreLogger, "[vulkan] failed to allocate memory for texture data for images in swapchain %p", swapchain);
-        errResult = Lvn_Result_OutOfMemory;
-        goto fail_cleanup;
-    }
-
-    swapchainData->pSwapchainTextures = (LvnTexture*) lvn_calloc(swapchainData->swapchainImageCount * sizeof(LvnTexture));
-    if (!swapchainData->pSwapchainTextures)
-    {
-        LVN_LOG_ERROR(swapchain->graphicsctx->coreLogger, "[vulkan] failed to allocate memory for swapchain image views in swapchain %p", swapchain);
-        errResult = Lvn_Result_OutOfMemory;
-        goto fail_cleanup;
-    }
-
-    for (uint32_t i = 0; i < swapchainData->swapchainImageCount; i++)
-    {
-        swapchainData->pTextureDatas[i].image = swapchainData->swapchainImages[i];
-        swapchainData->pTextureDatas[i].imageView = swapchainData->swapchainImageViews[i];
-        swapchainData->pTextureDatas[i].imageLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-        swapchainData->pTextureDatas[i].pipelineStageFlags = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
-        swapchainData->pTextureDatas[i].accessFlags = VK_ACCESS_NONE;
-        swapchainData->pTextureDatas[i].format = swapchainData->swapchainFormat;
-        swapchainData->pTextureDatas[i].width = swapchainData->swapchainExtent.width;
-        swapchainData->pTextureDatas[i].height = swapchainData->swapchainExtent.height;
-
-        swapchainData->pSwapchainTextures[i].graphicsctx = swapchain->graphicsctx;
-        swapchainData->pSwapchainTextures[i].textureData = &swapchainData->pTextureDatas[i];
-        swapchainData->pSwapchainTextures[i].width = swapchainData->swapchainExtent.width;
-        swapchainData->pSwapchainTextures[i].height = swapchainData->swapchainExtent.height;
-    }
-
-    if (swapchainData->depthFormat != VK_FORMAT_UNDEFINED)
-    {
-        // use last texture data in pTextureDatas as depth texture data using swapchainImageCount
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].image = swapchainData->depthImage;
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].imageView = swapchainData->depthImageView;
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].pipelineStageFlags = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].accessFlags = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].format = swapchainData->depthFormat;
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].width = swapchainData->swapchainExtent.width;
-        swapchainData->pTextureDatas[swapchainData->swapchainImageCount].height = swapchainData->swapchainExtent.height;
-
-        swapchainData->depthTexture.graphicsctx = swapchain->graphicsctx;
-        swapchainData->depthTexture.textureData = &swapchainData->pTextureDatas[swapchainData->swapchainImageCount];
-        swapchainData->depthTexture.width = swapchainData->swapchainExtent.width;
-        swapchainData->depthTexture.height = swapchainData->swapchainExtent.height;
-    }
-
     // update extent
-    swapchain->extent.width = swapchainData->swapchainExtent.width;
-    swapchain->extent.height = swapchainData->swapchainExtent.height;
+    swapchain->extent.width = swapchainData->extent.width;
+    swapchain->extent.height = swapchainData->extent.height;
 
     return Lvn_Result_Success;
 

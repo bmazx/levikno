@@ -536,14 +536,19 @@ int main(int argc, char** argv)
         };
 
         LvnRenderingAttachmentInfo depthAttachmentInfo = {
-            .image = lvnSwapchainGetDepthImage(swapchain),
+            .image = lvnSwapchainGetDepthImage(swapchain, imageIndex),
             .loadOp = Lvn_AttachmentLoadOp_Clear,
             .storeOp = Lvn_AttachmentStoreOp_Store,
             .clearValue.depthStencil = {1.0f, 0},
         };
 
+        LvnRenderArea renderArea = {
+            .extent = extent,
+            .offset = { 0, 0 },
+        };
+
         LvnRenderingInfo renderInfo = {
-            .renderArea = {extent, {0, 0}},
+            .renderArea = renderArea,
             .colorAttachmentCount = 1,
             .pColorAttachments = &colorAttachmentInfo,
             .depthAttachment = &depthAttachmentInfo,
@@ -563,12 +568,6 @@ int main(int argc, char** argv)
         };
 
         lvnCmdSetViewport(cmdBuff, &viewport);
-
-        LvnRenderArea renderArea = {
-            .extent = extent,
-            .offset = { 0, 0 },
-        };
-
         lvnCmdSetScissor(cmdBuff, &renderArea);
 
         uint64_t offsets[] = {0};

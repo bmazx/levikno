@@ -409,43 +409,24 @@ struct LvnOglTextureData;
 typedef struct LvnOglSwapchainData
 {
     const LvnSurface*            surface;
-    uint32_t*                    images;
-    uint32_t*                    fboIds;
-    uint32_t                     depthImage;
-    uint32_t                     imageCount;
-    uint32_t                     imageIndex;
     uint32_t                     width;
     uint32_t                     height;
     LvnFormat                    format;
     LvnFormat                    depthFormat;
     LvnPresentMode               presentMode;
+    uint32_t                     imageCount;
+    uint32_t                     imageIndex;
     bool                         srgb;
     bool                         hasDepth;
 
+    uint32_t*                    fboIds;
+    uint32_t*                    images;
+    uint32_t*                    depthImages;
     struct LvnOglTextureData*    pTextureDatas;
+    struct LvnOglTextureData*    pDepthTextureDatas;
     LvnTexture*                  pSwapchainTextures;
-    LvnTexture                   depthTexture;
+    LvnTexture*                  pDepthTextures;
 } LvnOglSwapchainData;
-
-typedef struct LvnOglRenderpassData
-{
-    LvnColorAttachment*          colorAttachments;
-    LvnResolveAttachment*        resolveAttachments;
-    uint32_t                     colorAttachmentCount;
-    LvnDepthStencilAttachment    depthStencilAttachment;
-    uint32_t*                    hasResolves;
-    bool                         hasDepth;
-} LvnOglRenderpassData;
-
-typedef struct LvnOglFramebufferData
-{
-    LvnOglRenderpassData    renderpassData;
-    uint32_t                fboId;
-    uint32_t                resolveId;
-    uint32_t                width;
-    uint32_t                height;
-    bool                    multisample;
-} LvnOglFramebufferData;
 
 typedef struct LvnOglFormatData
 {
@@ -545,13 +526,25 @@ typedef struct LvnOglBufferData
 
 typedef struct LvnOglTextureData
 {
-    uint32_t    textureId;
+    uint32_t     textureId;
+    LvnFormat    format;
 } LvnOglTextureData;
 
 typedef struct LvnOglSamplerData
 {
     uint32_t    samplerId;
 } LvnOglSamplerData;
+
+typedef struct LvnOglFramebufferData
+{
+    uint32_t    fboId;
+    uint32_t    resolveId;
+    uint32_t    colorAttachmentCount;
+    uint32_t    depthAttachment;
+    uint32_t    stencilAttachment;
+    bool        depth;
+    bool        stencil;
+} LvnOglFramebufferData;
 
 typedef struct LvnOglCommandBufferData
 {
@@ -686,6 +679,7 @@ typedef struct LvnOpenglBackends
 {
     const LvnGraphicsContext*                               graphicsctx;
     GLint                                                   versionMajor, versionMinor;
+    LvnOglFramebufferData                                   renderFramebuffer;
 
     struct
     {
@@ -833,8 +827,8 @@ void              lvnImplOglSurfaceGetSupportedFormats(const LvnSurface* surface
 void              lvnImplOglSurfaceGetSupportedPresentModes(const LvnSurface* surface, uint32_t* presentModeCount, LvnPresentMode* pPresentModes);
 
 uint32_t          lvnImplOglSwapchainGetImageCount(const LvnSwapchain* swapchain);
-LvnTexture*       lvnImplOglSwapchainGetImage(LvnSwapchain* swapchain, uint32_t imageIndex);
-LvnTexture*       lvnImplOglSwapchainGetDepthImage(LvnSwapchain* swapchain);
+LvnTexture*       lvnImplOglSwapchainGetImage(LvnSwapchain* swapchain, uint32_t imageindex);
+LvnTexture*       lvnImplOglSwapchainGetDepthImage(LvnSwapchain* swapchain, uint32_t imageindex);
 LvnResult         lvnImplOglSwapchainResize(LvnSwapchain* swapchain, uint32_t width, uint32_t height);
 LvnResult         lvnImplOglSwapchainAcquireNextImage(LvnSwapchain* swapchain, LvnSemaphore* semaphore, LvnFence* fence, uint32_t* imageIndex);
 
@@ -858,8 +852,8 @@ void              lvnImplOglCmdDrawIndexed(LvnCommandBuffer* commandBuffer, uint
 LvnResult         lvnImplOglRenderSubmit(const LvnGraphicsContext* graphicsctx, const LvnSubmitInfo* pSubmits, uint32_t submitCount, LvnFence* fence);
 LvnResult         lvnImplOglRenderPresent(const LvnGraphicsContext* graphicsctx, const LvnPresentInfo* presentInfo);
 
-void              lvnCmdBuffImplOglCmdBeginRenderPass(void* data);
-void              lvnCmdBuffImplOglCmdEndRenderPass(void* data);
+void              lvnCmdBuffImplOglCmdBeginRendering(void* data);
+void              lvnCmdBuffImplOglCmdEndRendering(void* data);
 void              lvnCmdBuffImplOglCmdBindPipeline(void* data);
 void              lvnCmdBuffImplOglCmdBindVertexBuffer(void* data);
 void              lvnCmdBuffImplOglCmdBindIndexBuffer(void* data);

@@ -342,6 +342,14 @@ LvnResult lvnCreateSwapchain(const LvnGraphicsContext* graphicsctx, LvnSwapchain
 {
     LVN_ASSERT(graphicsctx && swapchain && createInfo, "graphicsctx, swapchain, and createInfo cannot be null");
 
+    if (createInfo->minImageCount == 0)
+    {
+        LVN_LOG_ERROR(graphicsctx->coreLogger,
+                      "failed to create swapchain at %p | createInfo->minImageCount is equal to zero, minImageCount must be a number greater than zero",
+                      swapchain);
+        return Lvn_Result_Failure;
+    }
+
     *swapchain = (LvnSwapchain*) lvn_calloc(sizeof(LvnSwapchain));
 
     if (!*swapchain)
@@ -1042,11 +1050,11 @@ LvnTexture* lvnSwapchainGetImage(LvnSwapchain* swapchain, uint32_t imageIndex)
     return graphicsctx->implSwapchainGetImage(swapchain, imageIndex);
 }
 
-LvnTexture* lvnSwapchainGetDepthImage(LvnSwapchain* swapchain)
+LvnTexture* lvnSwapchainGetDepthImage(LvnSwapchain* swapchain, uint32_t imageIndex)
 {
     LVN_ASSERT(swapchain, "swapchain cannot be null");
     const LvnGraphicsContext* graphicsctx = swapchain->graphicsctx;
-    return graphicsctx->implSwapchainGetDepthImage(swapchain);
+    return graphicsctx->implSwapchainGetDepthImage(swapchain, imageIndex);
 }
 
 LvnResult lvnSwapchainResize(LvnSwapchain* swapchain, uint32_t width, uint32_t height)

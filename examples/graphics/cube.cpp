@@ -425,7 +425,7 @@ int main(int argc, char** argv)
         colorAttachmentInfo.clearValue = {{{ 0.1f, 0.1f, 0.1f, 1.0f }}};
 
         LvnRenderingAttachmentInfo depthAttachmentInfo{};
-        depthAttachmentInfo.image = lvnSwapchainGetDepthImage(swapchain);
+        depthAttachmentInfo.image = lvnSwapchainGetDepthImage(swapchain, imageIndex);
         depthAttachmentInfo.loadOp = Lvn_AttachmentLoadOp_Clear;
         depthAttachmentInfo.storeOp = Lvn_AttachmentStoreOp_Store;
         depthAttachmentInfo.clearValue.depthStencil = {1.0f, 0};

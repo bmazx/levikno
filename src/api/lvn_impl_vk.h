@@ -45,7 +45,7 @@ void              lvnImplVkSurfaceGetSupportedPresentModes(const LvnSurface* sur
 
 uint32_t          lvnImplVkSwapchainGetImageCount(const LvnSwapchain* swapchain);
 LvnTexture*       lvnImplVkSwapchainGetImage(LvnSwapchain* swapchain, uint32_t imageIndex);
-LvnTexture*       lvnImplVkSwapchainGetDepthImage(LvnSwapchain* swapchain);
+LvnTexture*       lvnImplVkSwapchainGetDepthImage(LvnSwapchain* swapchain, uint32_t imageIndex);
 LvnResult         lvnImplVkSwapchainResize(LvnSwapchain* swapchain, uint32_t width, uint32_t height);
 LvnResult         lvnImplVkSwapchainAcquireNextImage(LvnSwapchain* swapchain, LvnSemaphore* semaphore, LvnFence* fence, uint32_t* imageIndex);
 
