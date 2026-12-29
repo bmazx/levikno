@@ -3457,8 +3457,8 @@ LvnResult lvnImplVkCreatePipeline(const LvnGraphicsContext* graphicsctx, LvnPipe
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR,
         .colorAttachmentCount = createInfo->colorAttachmentCount,
         .pColorAttachmentFormats = colorAttachmentFormats,
-        .depthAttachmentFormat = lvn_getVkFormatEnum(createInfo->depthAttachmentFormat),
-        .stencilAttachmentFormat = lvn_getVkFormatEnum(createInfo->stencilAttachmentFormat),
+        .depthAttachmentFormat = lvn_getVkFormatEnum(createInfo->depthStencilAttachmentFormat),
+        .stencilAttachmentFormat = lvn_getVkFormatEnum(createInfo->depthStencilAttachmentFormat),
     };
 
     // pipeline create info
@@ -4458,6 +4458,8 @@ void lvnImplVkCmdBeginRendering(LvnCommandBuffer* commandBuffer, LvnRenderingInf
     const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) graphicsctx->implData;
     LvnVkCommandBufferData* cmdBuffData = (LvnVkCommandBufferData*) commandBuffer->commandbufferData;
 
+    VkImageAspectFlags depthStencilAspect = VK_IMAGE_ASPECT_NONE;
+
     // store images for begin/end rendering
     if (renderingInfo->colorAttachmentCount > cmdBuffData->colorAttachmentImageCount)
     {
@@ -4476,6 +4478,7 @@ void lvnImplVkCmdBeginRendering(LvnCommandBuffer* commandBuffer, LvnRenderingInf
     };
 
     VkRenderingAttachmentInfo depthAttachment = {0};
+    VkRenderingAttachmentInfo stencilAttachment = {0};
     VkRenderingAttachmentInfo* colorAttachmentInfos = (VkRenderingAttachmentInfo*)
         lvn_memArenaAlloc(&commandBuffer->frameArena, renderingInfo->colorAttachmentCount * sizeof(VkRenderingAttachmentInfo));
 
@@ -4503,10 +4506,10 @@ void lvnImplVkCmdBeginRendering(LvnCommandBuffer* commandBuffer, LvnRenderingInf
             .loadOp = lvn_getVkAttachmentLoadOpEnum(renderingInfo->pColorAttachments[i].loadOp),
             .storeOp = lvn_getVkAttachmentStoreOpEnum(renderingInfo->pColorAttachments[i].storeOp),
             .clearValue.color = {{
-                renderingInfo->pColorAttachments[i].clearValue.color.float32[0],
-                renderingInfo->pColorAttachments[i].clearValue.color.float32[1],
-                renderingInfo->pColorAttachments[i].clearValue.color.float32[2],
-                renderingInfo->pColorAttachments[i].clearValue.color.float32[3],
+                renderingInfo->pColorAttachments[i].clearValue.float32[0],
+                renderingInfo->pColorAttachments[i].clearValue.float32[1],
+                renderingInfo->pColorAttachments[i].clearValue.float32[2],
+                renderingInfo->pColorAttachments[i].clearValue.float32[3],
             }},
         };
 
@@ -4515,12 +4518,14 @@ void lvnImplVkCmdBeginRendering(LvnCommandBuffer* commandBuffer, LvnRenderingInf
     }
 
     // depth attachment
-    if (renderingInfo->depthAttachment)
+    if (renderingInfo->depthStencilAttachment)
     {
-        const LvnVkTextureData* textureData = (const LvnVkTextureData*) renderingInfo->depthAttachment->image->textureData;
+        const LvnVkTextureData* textureData = (const LvnVkTextureData*) renderingInfo->depthStencilAttachment->image->textureData;
+
+        depthStencilAspect = lvn_getImageAspectFlags(textureData->format);
 
         VkImageSubresourceRange depthSubresourceRange = {
-            .aspectMask = lvn_getImageAspectFlags(textureData->format),
+            .aspectMask = depthStencilAspect,
             .baseMipLevel = 0,
             .levelCount = VK_REMAINING_MIP_LEVELS,
             .baseArrayLayer = 0,
@@ -4543,10 +4548,16 @@ void lvnImplVkCmdBeginRendering(LvnCommandBuffer* commandBuffer, LvnRenderingInf
         depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
         depthAttachment.imageView = textureData->imageView;
         depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        depthAttachment.loadOp = lvn_getVkAttachmentLoadOpEnum(renderingInfo->depthAttachment->loadOp);
-        depthAttachment.storeOp = lvn_getVkAttachmentStoreOpEnum(renderingInfo->depthAttachment->storeOp);
-        depthAttachment.clearValue.depthStencil.depth = renderingInfo->depthAttachment->clearValue.depthStencil.depth;
-        depthAttachment.clearValue.depthStencil.stencil = renderingInfo->depthAttachment->clearValue.depthStencil.stencil;
+        depthAttachment.loadOp = lvn_getVkAttachmentLoadOpEnum(renderingInfo->depthStencilAttachment->depthLoadOp);
+        depthAttachment.storeOp = lvn_getVkAttachmentStoreOpEnum(renderingInfo->depthStencilAttachment->depthStoreOp);
+        depthAttachment.clearValue.depthStencil.depth = renderingInfo->depthStencilAttachment->clearValue.depth;
+
+        stencilAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        stencilAttachment.imageView = textureData->imageView;
+        stencilAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        stencilAttachment.loadOp = lvn_getVkAttachmentLoadOpEnum(renderingInfo->depthStencilAttachment->stencilLoadOp);
+        stencilAttachment.storeOp = lvn_getVkAttachmentStoreOpEnum(renderingInfo->depthStencilAttachment->stencilStoreOp);
+        stencilAttachment.clearValue.depthStencil.stencil = renderingInfo->depthStencilAttachment->clearValue.stencil;
 
         // store images
         cmdBuffData->depthAttachment = textureData;
@@ -4567,7 +4578,8 @@ void lvnImplVkCmdBeginRendering(LvnCommandBuffer* commandBuffer, LvnRenderingInf
         .layerCount = 1,
         .colorAttachmentCount = renderingInfo->colorAttachmentCount,
         .pColorAttachments = colorAttachmentInfos,
-        .pDepthAttachment = renderingInfo->depthAttachment ? &depthAttachment : NULL,
+        .pDepthAttachment = (depthStencilAspect & VK_IMAGE_ASPECT_DEPTH_BIT) ? &depthAttachment : NULL,
+        .pStencilAttachment = (depthStencilAspect & VK_IMAGE_ASPECT_STENCIL_BIT) ? &stencilAttachment : NULL,
     };
 
     // begin render

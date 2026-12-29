@@ -238,8 +238,8 @@ typedef enum LvnFormat
     Lvn_Format_A2B10G10R10_UNORM,
     Lvn_Format_A2B10G10R10_UINT,
     Lvn_Format_D16_UNORM,
-    Lvn_Format_D24_UNORM_S8_UINT,
     Lvn_Format_D32_FLOAT,
+    Lvn_Format_D24_UNORM_S8_UINT,
     Lvn_Format_D32_FLOAT_S8_UINT,
     LVN_FORMAT_ENUM_MAX = 0x7fffffff,
 } LvnFormat;
@@ -339,12 +339,13 @@ typedef struct LvnPipelineDepthStencil LvnPipelineDepthStencil;
 typedef struct LvnPipelineFixedFunctions LvnPipelineFixedFunctions;
 typedef struct LvnVertexBindingDescription LvnVertexBindingDescription;
 typedef struct LvnVertexAttribute LvnVertexAttribute;
-typedef struct LvnClearDepthStencilValue LvnClearDepthStencilValue;
 typedef struct LvnExtent2D LvnExtent2D;
 typedef struct LvnOffset2D LvnOffset2D;
 typedef struct LvnRenderArea LvnRenderArea;
 typedef struct LvnViewport LvnViewport;
-typedef struct LvnRenderingAttachmentInfo LvnRenderingAttachmentInfo;
+typedef struct LvnClearDepthStencilValue LvnClearDepthStencilValue;
+typedef struct LvnColorAttachmentInfo LvnColorAttachmentInfo;
+typedef struct LvnDepthStencilAttachmentInfo LvnDepthStencilAttachmentInfo;
 typedef struct LvnSurfaceCreateInfo LvnSurfaceCreateInfo;
 typedef struct LvnSwapchainCreateInfo LvnSwapchainCreateInfo;
 typedef struct LvnFramebufferCreateInfo LvnFramebufferCreateInfo;
@@ -365,7 +366,6 @@ typedef struct LvnGraphicsContextFunctions LvnGraphicsContextFunctions;
 typedef struct LvnGraphicsContextCreateInfo LvnGraphicsContextCreateInfo;
 
 typedef union LvnClearColorValue LvnClearColorValue;
-typedef union LvnClearValue LvnClearValue;
 
 typedef LvnSurfaceCreateInfo LvnPlatformData;
 
@@ -665,8 +665,7 @@ struct LvnPipelineCreateInfo
     LvnShader* const*                          pShaderStages;
     uint32_t                                   colorAttachmentCount;
     const LvnFormat*                           pColorAttachmentFormats;
-    LvnFormat                                  depthAttachmentFormat;
-    LvnFormat                                  stencilAttachmentFormat;
+    LvnFormat                                  depthStencilAttachmentFormat;
 };
 
 struct LvnBufferCreateInfo
@@ -699,25 +698,6 @@ struct LvnTextureCreateInfo
     uint32_t               height;
 };
 
-union LvnClearColorValue
-{
-    float       float32[4];
-    int32_t     int32[4];
-    uint32_t    uint32[4];
-};
-
-struct LvnClearDepthStencilValue
-{
-    float       depth;
-    uint32_t    stencil;
-};
-
-union LvnClearValue
-{
-    LvnClearColorValue           color;
-    LvnClearDepthStencilValue    depthStencil;
-};
-
 struct LvnExtent2D
 {
     uint32_t width, height;
@@ -739,21 +719,44 @@ struct LvnViewport
     float x, y, width, height, minDepth, maxDepth;
 };
 
-struct LvnRenderingAttachmentInfo
+union LvnClearColorValue
 {
+    float       float32[4];
+    int32_t     int32[4];
+    uint32_t    uint32[4];
+};
+
+struct LvnClearDepthStencilValue
+{
+    float       depth;
+    uint32_t    stencil;
+};
+
+struct LvnColorAttachmentInfo
+{
+    LvnTexture*             image;
+    LvnTexture*             resolveImage;
     LvnAttachmentLoadOp     loadOp;
     LvnAttachmentStoreOp    storeOp;
-    LvnTexture*             image;
-    LvnClearValue           clearValue;
+    LvnClearColorValue      clearValue;
+};
+
+struct LvnDepthStencilAttachmentInfo
+{
+    LvnTexture*                  image;
+    LvnAttachmentLoadOp          depthLoadOp;
+    LvnAttachmentStoreOp         depthStoreOp;
+    LvnAttachmentLoadOp          stencilLoadOp;
+    LvnAttachmentStoreOp         stencilStoreOp;
+    LvnClearDepthStencilValue    clearValue;
 };
 
 struct LvnRenderingInfo
 {
-    LvnRenderArea                        renderArea;
-    uint32_t                             colorAttachmentCount;
-    const LvnRenderingAttachmentInfo*    pColorAttachments;
-    const LvnRenderingAttachmentInfo*    depthAttachment;
-    const LvnRenderingAttachmentInfo*    stencilAttachment;
+    LvnRenderArea                           renderArea;
+    uint32_t                                colorAttachmentCount;
+    const LvnColorAttachmentInfo*           pColorAttachments;
+    const LvnDepthStencilAttachmentInfo*    depthStencilAttachment;
 };
 
 struct LvnSubmitInfo

@@ -162,7 +162,7 @@ int main(int argc, char** argv)
     pipelineCreateInfo.stageCount = LVN_ARRAY_LEN(shaderStages);
     pipelineCreateInfo.colorAttachmentCount = 1;
     pipelineCreateInfo.pColorAttachmentFormats = &colorAttachmentFormat;
-    pipelineCreateInfo.depthAttachmentFormat = supportedDepthFormat;
+    pipelineCreateInfo.depthStencilAttachmentFormat = supportedDepthFormat;
 
     LvnPipeline* pipeline;
     lvnCreatePipeline(graphicsctx, &pipeline, &pipelineCreateInfo);
@@ -243,23 +243,23 @@ int main(int argc, char** argv)
 
         lvnBeginCommandBuffer(cmdBuff);
 
-        LvnRenderingAttachmentInfo colorAttachmentInfo{};
+        LvnColorAttachmentInfo colorAttachmentInfo{};
         colorAttachmentInfo.image = lvnSwapchainGetImage(swapchain, imageIndex);
         colorAttachmentInfo.loadOp = Lvn_AttachmentLoadOp_Clear;
         colorAttachmentInfo.storeOp = Lvn_AttachmentStoreOp_Store;
-        colorAttachmentInfo.clearValue = {{{ 0.0f, 0.0f, 0.0f, 1.0f }}};
+        colorAttachmentInfo.clearValue = {{ 0.0f, 0.0f, 0.0f, 1.0f }};
 
-        LvnRenderingAttachmentInfo depthAttachmentInfo{};
+        LvnDepthStencilAttachmentInfo depthAttachmentInfo{};
         depthAttachmentInfo.image = lvnSwapchainGetDepthImage(swapchain, imageIndex);
-        depthAttachmentInfo.loadOp = Lvn_AttachmentLoadOp_Clear;
-        depthAttachmentInfo.storeOp = Lvn_AttachmentStoreOp_Store;
-        depthAttachmentInfo.clearValue.depthStencil = {1.0f, 0};
+        depthAttachmentInfo.depthLoadOp = Lvn_AttachmentLoadOp_Clear;
+        depthAttachmentInfo.depthStoreOp = Lvn_AttachmentStoreOp_Store;
+        depthAttachmentInfo.clearValue = {1.0f, 0};
 
         LvnRenderingInfo renderInfo{};
         renderInfo.renderArea = {extent, {0, 0}},
         renderInfo.colorAttachmentCount = 1,
         renderInfo.pColorAttachments = &colorAttachmentInfo,
-        renderInfo.depthAttachment = &depthAttachmentInfo,
+        renderInfo.depthStencilAttachment = &depthAttachmentInfo,
 
         lvnCmdBeginRendering(cmdBuff, &renderInfo);
 

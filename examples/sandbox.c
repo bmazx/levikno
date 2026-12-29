@@ -185,7 +185,6 @@ int main(int argc, char** argv)
     graphicsCreateInfo.presentationModeFlags = Lvn_PresentationModeFlag_Headless | Lvn_PresentationModeFlag_Surface;
     graphicsCreateInfo.platformData = &pd;
     graphicsCreateInfo.enableGraphicsApiDebugLogging = true;
-    graphicsCreateInfo.memory.baseCmdBuffByteStreamSize = 16e+3;
 
     LvnGraphicsContext* graphicsctx;
     lvnCreateGraphicsContext(ctx, &graphicsctx, &graphicsCreateInfo);
@@ -349,7 +348,7 @@ int main(int argc, char** argv)
         .stageCount = LVN_ARRAY_LEN(shaderStages),
         .colorAttachmentCount = 1,
         .pColorAttachmentFormats = &colorAttachmentFormat,
-        .depthAttachmentFormat = supportedDepthFormat,
+        .depthStencilAttachmentFormat = supportedDepthFormat,
     };
 
     LvnPipeline* pipeline;
@@ -528,18 +527,18 @@ int main(int argc, char** argv)
 
         lvnBeginCommandBuffer(cmdBuff);
 
-        LvnRenderingAttachmentInfo colorAttachmentInfo = {
+        LvnColorAttachmentInfo colorAttachmentInfo = {
             .image = lvnSwapchainGetImage(swapchain, imageIndex),
             .loadOp = Lvn_AttachmentLoadOp_Clear,
             .storeOp = Lvn_AttachmentStoreOp_Store,
-            .clearValue = {{{ 0.0f, 0.1f, 0.2f, 1.0f }}},
+            .clearValue = {{ 0.0f, 0.1f, 0.2f, 1.0f }},
         };
 
-        LvnRenderingAttachmentInfo depthAttachmentInfo = {
+        LvnDepthStencilAttachmentInfo depthAttachmentInfo = {
             .image = lvnSwapchainGetDepthImage(swapchain, imageIndex),
-            .loadOp = Lvn_AttachmentLoadOp_Clear,
-            .storeOp = Lvn_AttachmentStoreOp_Store,
-            .clearValue.depthStencil = {1.0f, 0},
+            .depthLoadOp = Lvn_AttachmentLoadOp_Clear,
+            .depthStoreOp = Lvn_AttachmentStoreOp_Store,
+            .clearValue = {1.0f, 0},
         };
 
         LvnRenderArea renderArea = {
@@ -551,7 +550,7 @@ int main(int argc, char** argv)
             .renderArea = renderArea,
             .colorAttachmentCount = 1,
             .pColorAttachments = &colorAttachmentInfo,
-            .depthAttachment = &depthAttachmentInfo,
+            .depthStencilAttachment = &depthAttachmentInfo,
         };
 
         lvnCmdBeginRendering(cmdBuff, &renderInfo);

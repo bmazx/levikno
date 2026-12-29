@@ -438,6 +438,12 @@ typedef struct LvnOglFormatData
     bool                         normalized;
 } LvnOglFormatData;
 
+typedef struct LvnOglFormatAspectInfo
+{
+    bool hasDepth;
+    bool hasStencil;
+} LvnOglFormatAspectInfo;
+
 typedef struct LvnOglColorBlendAttachment
 {
     GLenum    srcRGB;

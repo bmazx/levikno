@@ -75,24 +75,25 @@ static const LvnOglCmdBuffFnCallback s_OglCmdBuffFuncTable[] =
     [Lvn_OglCmdBuffFunc_DrawIndexed] = lvnCmdBuffImplOglCmdDrawIndexed,
 };
 
-static LvnResult lvn_loadOglLoader(LvnOpenglBackends* oglBackends, const LvnGraphicsContextCreateInfo* createInfo);
-static void      lvn_unloadOglLoader(LvnOpenglBackends* oglBackends);
-static bool      lvn_isOglFormatSrgb(LvnFormat format);
-static GLenum    lvn_getOglTextureFilterEnum(LvnTextureFilter filter, LvnMipmapMode mipmapMode);
-static GLenum    lvn_getOglTextureModeEnum(LvnTextureMode mode);
-static GLenum    lvn_getOglDepthStencilAttachmentTypeEnum(LvnFormat format);
-static GLenum    lvn_getOglShaderStageEnum(LvnShaderStageFlagBits stage);
-static GLenum    lvn_getOglTopologyEnum(LvnTopologyType topology);
-static GLenum    lvn_getOglCullModeFlagEnum(LvnCullFaceMode cullFaceMode);
-static GLenum    lvn_getOglCullFrontFaceEnum(LvnCullFrontFace frontFace);
-static GLenum    lvn_getOglBlendFactorEnum(LvnColorBlendFactor blendFactor);
-static GLenum    lvn_getOglCompareOpEnum(LvnCompareOperation compareOp);
-static GLenum    lvn_getOglStencilOpEnum(LvnStencilOperation stencilOp);
-static GLenum    lvn_getOglUniformBufferEnum(LvnDescriptorType type);
-static uint32_t  lvn_getSampleCount(LvnSampleCountFlags samples);
-static LvnResult lvn_populateSwapchainDataImages(const LvnOpenglBackends* oglBackends, LvnOglSwapchainData* swapchainData);
-static void      lvn_cleanSwapchainData(const LvnOpenglBackends* oglBackends, LvnOglSwapchainData* swapchainData);
-static LvnResult lvn_configureFramebuffer(const LvnOpenglBackends* oglBackends, LvnOglFramebufferData* framebufferData, const LvnRenderingInfo* renderingInfo);
+static LvnResult              lvn_loadOglLoader(LvnOpenglBackends* oglBackends, const LvnGraphicsContextCreateInfo* createInfo);
+static void                   lvn_unloadOglLoader(LvnOpenglBackends* oglBackends);
+static bool                   lvn_isOglFormatSrgb(LvnFormat format);
+static GLenum                 lvn_getOglTextureFilterEnum(LvnTextureFilter filter, LvnMipmapMode mipmapMode);
+static GLenum                 lvn_getOglTextureModeEnum(LvnTextureMode mode);
+static GLenum                 lvn_getOglDepthStencilAttachmentTypeEnum(LvnFormat format);
+static GLenum                 lvn_getOglShaderStageEnum(LvnShaderStageFlagBits stage);
+static GLenum                 lvn_getOglTopologyEnum(LvnTopologyType topology);
+static GLenum                 lvn_getOglCullModeFlagEnum(LvnCullFaceMode cullFaceMode);
+static GLenum                 lvn_getOglCullFrontFaceEnum(LvnCullFrontFace frontFace);
+static GLenum                 lvn_getOglBlendFactorEnum(LvnColorBlendFactor blendFactor);
+static GLenum                 lvn_getOglCompareOpEnum(LvnCompareOperation compareOp);
+static GLenum                 lvn_getOglStencilOpEnum(LvnStencilOperation stencilOp);
+static GLenum                 lvn_getOglUniformBufferEnum(LvnDescriptorType type);
+static uint32_t               lvn_getSampleCount(LvnSampleCountFlags samples);
+static LvnOglFormatAspectInfo lvn_getDepthStencilAspectInfo(LvnFormat format);
+static LvnResult              lvn_populateSwapchainDataImages(const LvnOpenglBackends* oglBackends, LvnOglSwapchainData* swapchainData);
+static void                   lvn_cleanSwapchainData(const LvnOpenglBackends* oglBackends, LvnOglSwapchainData* swapchainData);
+static LvnResult              lvn_configureFramebuffer(const LvnOpenglBackends* oglBackends, LvnOglFramebufferData* framebufferData, const LvnRenderingInfo* renderingInfo);
 
 static void GLAPIENTRY lvn_openglDebugCallback(
     GLenum source,
@@ -405,6 +406,22 @@ static uint32_t lvn_getSampleCount(LvnSampleCountFlags samples)
     return 1;
 }
 
+static LvnOglFormatAspectInfo lvn_getDepthStencilAspectInfo(LvnFormat format)
+{
+    LvnOglFormatAspectInfo aspectInfo = {0};
+
+    aspectInfo.hasDepth =
+        format == Lvn_Format_D16_UNORM ||
+        format == Lvn_Format_D32_FLOAT ||
+        format == Lvn_Format_D24_UNORM_S8_UINT ||
+        format == Lvn_Format_D32_FLOAT_S8_UINT;
+    aspectInfo.hasStencil =
+        format == Lvn_Format_D24_UNORM_S8_UINT ||
+        format == Lvn_Format_D32_FLOAT_S8_UINT;
+
+    return aspectInfo;
+}
+
 static LvnResult lvn_populateSwapchainDataImages(const LvnOpenglBackends* oglBackends, LvnOglSwapchainData* swapchainData)
 {
     LVN_ASSERT(swapchainData, "swapchainData cannot be null");
@@ -574,12 +591,12 @@ static LvnResult lvn_configureFramebuffer(const LvnOpenglBackends* oglBackends, 
     }
 
     // depth
-    if (renderingInfo->depthAttachment)
+    if (renderingInfo->depthStencilAttachment)
     {
         if (framebufferData->depth)
             oglBackends->glNamedFramebufferTexture(framebufferData->fboId, framebufferData->depthAttachment, 0, 0);
 
-        const LvnOglTextureData* textureData = (const LvnOglTextureData*) renderingInfo->depthAttachment->image->textureData;
+        const LvnOglTextureData* textureData = (const LvnOglTextureData*) renderingInfo->depthStencilAttachment->image->textureData;
         GLenum depthAttachment = lvn_getOglDepthStencilAttachmentTypeEnum(textureData->format);
 
         oglBackends->glNamedFramebufferTexture(framebufferData->fboId, depthAttachment, textureData->textureId, 0);
@@ -2074,14 +2091,14 @@ void lvnImplOglCmdBeginRendering(LvnCommandBuffer* commandBuffer, LvnRenderingIn
         .size = sizeof(LvnOglCmdBuffBeginRenderPassData),
     };
 
-    LvnRenderingAttachmentInfo* colorAttachmentInfos = lvn_memArenaAlloc(&commandBuffer->frameArena, renderingInfo->colorAttachmentCount * sizeof(LvnRenderingAttachmentInfo));
-    memcpy(colorAttachmentInfos, renderingInfo->pColorAttachments, renderingInfo->colorAttachmentCount * sizeof(LvnRenderingAttachmentInfo));
+    LvnColorAttachmentInfo* colorAttachmentInfos = lvn_memArenaAlloc(&commandBuffer->frameArena, renderingInfo->colorAttachmentCount * sizeof(LvnColorAttachmentInfo));
+    memcpy(colorAttachmentInfos, renderingInfo->pColorAttachments, renderingInfo->colorAttachmentCount * sizeof(LvnColorAttachmentInfo));
 
-    LvnRenderingAttachmentInfo* depthAttachmentInfos = NULL;
-    if (renderingInfo->depthAttachment)
+    LvnDepthStencilAttachmentInfo* depthAttachmentInfos = NULL;
+    if (renderingInfo->depthStencilAttachment)
     {
-        depthAttachmentInfos = lvn_memArenaAlloc(&commandBuffer->frameArena, sizeof(LvnRenderingAttachmentInfo));
-        memcpy(depthAttachmentInfos, renderingInfo->depthAttachment, sizeof(LvnRenderingAttachmentInfo));
+        depthAttachmentInfos = lvn_memArenaAlloc(&commandBuffer->frameArena, sizeof(LvnDepthStencilAttachmentInfo));
+        memcpy(depthAttachmentInfos, renderingInfo->depthStencilAttachment, sizeof(LvnDepthStencilAttachmentInfo));
     }
 
     LvnOglCmdBuffBeginRenderPassData* cmdData = lvn_memArenaAlloc(&commandBufferData->cmdStream, sizeof(LvnOglCmdBuffBeginRenderPassData));
@@ -2090,7 +2107,7 @@ void lvnImplOglCmdBeginRendering(LvnCommandBuffer* commandBuffer, LvnRenderingIn
     cmdData->renderingInfo = (LvnRenderingInfo){
         .colorAttachmentCount = renderingInfo->colorAttachmentCount,
         .pColorAttachments = colorAttachmentInfos,
-        .depthAttachment = depthAttachmentInfos,
+        .depthStencilAttachment = depthAttachmentInfos,
         .renderArea = renderingInfo->renderArea,
     };
 }
@@ -2415,17 +2432,18 @@ void lvnCmdBuffImplOglCmdBeginRendering(void* data)
     for (uint32_t i = 0; i < renderingInfo.colorAttachmentCount; i++)
     {
         if (renderingInfo.pColorAttachments[i].loadOp == Lvn_AttachmentLoadOp_Clear)
-            oglBackends->glClearNamedFramebufferfv(oglBackends->renderFramebuffer.fboId, GL_COLOR, i, renderingInfo.pColorAttachments[i].clearValue.color.float32);
+            oglBackends->glClearNamedFramebufferfv(oglBackends->renderFramebuffer.fboId, GL_COLOR, i, renderingInfo.pColorAttachments[i].clearValue.float32);
     }
 
-    if (renderingInfo.depthAttachment)
+    if (renderingInfo.depthStencilAttachment)
     {
-        const LvnOglTextureData* textureData = (const LvnOglTextureData*) renderingInfo.depthAttachment->image->textureData;
+        const LvnOglTextureData* textureData = (const LvnOglTextureData*) renderingInfo.depthStencilAttachment->image->textureData;
+        const LvnOglFormatAspectInfo depthStencilAspect = lvn_getDepthStencilAspectInfo(textureData->format);
 
-        if (textureData->format == Lvn_Format_D32_FLOAT || textureData->format == Lvn_Format_D16_UNORM)
-            oglBackends->glClearNamedFramebufferfv(oglBackends->renderFramebuffer.fboId, GL_DEPTH, 0, &renderingInfo.depthAttachment->clearValue.depthStencil.depth);
-        else if (textureData->format == Lvn_Format_D24_UNORM_S8_UINT || textureData->format == Lvn_Format_D32_FLOAT_S8_UINT)
-            oglBackends->glClearNamedFramebufferfi(oglBackends->renderFramebuffer.fboId, GL_DEPTH_STENCIL, 0, renderingInfo.depthAttachment->clearValue.depthStencil.depth, renderingInfo.depthAttachment->clearValue.depthStencil.stencil);
+        if (depthStencilAspect.hasDepth && renderingInfo.depthStencilAttachment->depthLoadOp == Lvn_AttachmentLoadOp_Clear)
+            oglBackends->glClearNamedFramebufferfv(oglBackends->renderFramebuffer.fboId, GL_DEPTH, 0, &renderingInfo.depthStencilAttachment->clearValue.depth);
+        if (depthStencilAspect.hasStencil && renderingInfo.depthStencilAttachment->stencilLoadOp == Lvn_AttachmentLoadOp_Clear)
+            oglBackends->glClearNamedFramebufferuiv(oglBackends->renderFramebuffer.fboId, GL_STENCIL, 0, &renderingInfo.depthStencilAttachment->clearValue.stencil);
     }
 
     // begin framebuffer
