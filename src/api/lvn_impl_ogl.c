@@ -791,8 +791,6 @@ LvnResult lvnImplOglInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsConte
     graphicsctx->implDestroySurface = lvnImplOglDestroySurface;
     graphicsctx->implCreateSwapchain = lvnImplOglCreateSwapchain;
     graphicsctx->implDestroySwapchain = lvnImplOglDestroySwapchain;
-    graphicsctx->implCreateFramebuffer = lvnImplOglCreateFramebuffer;
-    graphicsctx->implDestroyFramebuffer = lvnImplOglDestroyFramebuffer;
     graphicsctx->implCreateShader = lvnImplOglCreateShader;
     graphicsctx->implDestroyShader = lvnImplOglDestroyShader;
     graphicsctx->implCreateDescriptorLayout = lvnImplOglCreateDescriptorLayout;
@@ -1010,27 +1008,6 @@ void lvnImplOglDestroySwapchain(LvnSwapchain* swapchain)
     lvn_free(swapchainData);
 
     swapchain->swapchainData = NULL;
-}
-
-LvnResult lvnImplOglCreateFramebuffer(const LvnGraphicsContext* graphicsctx, LvnFramebuffer* framebuffer, const LvnFramebufferCreateInfo* createInfo)
-{
-    LVN_ASSERT(graphicsctx && framebuffer && createInfo, "graphicsctx, framebuffer, and createInfo cannot be null");
-
-    return Lvn_Result_Success;
-}
-
-void lvnImplOglDestroyFramebuffer(LvnFramebuffer* framebuffer)
-{
-    LVN_ASSERT(framebuffer, "framebuffer cannot be null");
-
-    const LvnOpenglBackends* oglBackends = (const LvnOpenglBackends*) framebuffer->graphicsctx->implData;
-    LvnOglFramebufferData* framebufferData = (LvnOglFramebufferData*) framebuffer->framebufferData;
-
-    oglBackends->glDeleteFramebuffers(1, &framebufferData->fboId);
-    oglBackends->glDeleteFramebuffers(1, &framebufferData->resolveId);
-
-    lvn_free(framebufferData);
-    framebuffer->framebufferData = NULL;
 }
 
 LvnResult lvnImplOglCreateShader(const LvnGraphicsContext* graphicsctx, LvnShader* shader, const LvnShaderCreateInfo* createInfo)

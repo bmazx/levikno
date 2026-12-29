@@ -130,8 +130,6 @@ struct LvnGraphicsContext
     PFN_lvnDestroySurface                     implDestroySurface;
     PFN_lvnCreateSwapchain                    implCreateSwapchain;
     PFN_lvnDestroySwapchain                   implDestroySwapchain;
-    PFN_lvnCreateFramebuffer                  implCreateFramebuffer;
-    PFN_lvnDestroyFramebuffer                 implDestroyFramebuffer;
     PFN_lvnCreateShader                       implCreateShader;
     PFN_lvnDestroyShader                      implDestroyShader;
     PFN_lvnCreateDescriptorLayout             implCreateDescriptorLayout;

@@ -2364,8 +2364,6 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     graphicsctx->implDestroySurface = lvnImplVkDestroySurface;
     graphicsctx->implCreateSwapchain = lvnImplVkCreateSwapchain;
     graphicsctx->implDestroySwapchain = lvnImplVkDestroySwapchain;
-    graphicsctx->implCreateFramebuffer = lvnImplVkCreateFramebuffer;
-    graphicsctx->implDestroyFramebuffer = lvnImplVkDestroyFramebuffer;
     graphicsctx->implCreateShader = lvnImplVkCreateShader;
     graphicsctx->implDestroyShader = lvnImplVkDestroyShader;
     graphicsctx->implCreateDescriptorLayout = lvnImplVkCreateDescriptorLayout;
@@ -2788,94 +2786,6 @@ void lvnImplVkDestroyRenderPass(LvnRenderPass* renderpass)
     renderpass->renderpassData = NULL;
 }
 */
-
-LvnResult lvnImplVkCreateFramebuffer(const LvnGraphicsContext* graphicsctx, LvnFramebuffer* framebuffer, const LvnFramebufferCreateInfo* createInfo)
-{
-    LVN_ASSERT(graphicsctx && framebuffer && createInfo, "graphicsctx, framebuffer, and createInfo cannot be null");
-
-    LvnVulkanBackends* vkBackends = (LvnVulkanBackends*) graphicsctx->implData;
-    LvnVkRenderpassData* renderpassData = NULL; // (LvnVkRenderpassData*) createInfo->renderPass->renderpassData; FIX: fix later, add renderpass creation in framebuffer
-    LvnResult result = Lvn_Result_Failure;
-
-    vkBackends->vkDeviceWaitIdle(vkBackends->device);
-
-    VkImageView* attachments = NULL;
-
-    uint32_t attachmentCount = createInfo->colorAttachmentCount
-        + (createInfo->pResolveAttachments ? createInfo->colorAttachmentCount : 0)
-        + (createInfo->depthStencilAttachment ? 1 : 0);
-
-    if (attachmentCount > 0)
-    {
-        attachments = (VkImageView*) lvn_calloc(attachmentCount * sizeof(VkImageView));
-        if (!attachments)
-        {
-            LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to allocate memory for (VkImageView) attachments array");
-            result = Lvn_Result_OutOfMemory;
-            goto fail_cleanup;
-        }
-
-        uint32_t attachmentIndex = 0;
-        for (uint32_t i = 0; i < createInfo->colorAttachmentCount; i++)
-        {
-            LvnVkTextureData* colorTextureData = (LvnVkTextureData*) createInfo->pColorAttachments[i]->textureData;
-
-            attachments[attachmentIndex++] = colorTextureData->imageView;
-            if (createInfo->pResolveAttachments)
-            {
-                LvnVkTextureData* resolveTextureData = (LvnVkTextureData*) createInfo->pResolveAttachments[i]->textureData;
-                attachments[attachmentIndex++] = resolveTextureData->imageView;
-            }
-        }
-
-        if (createInfo->depthStencilAttachment)
-        {
-            LvnVkTextureData* depthTextureData = (LvnVkTextureData*) createInfo->depthStencilAttachment->textureData;
-            attachments[attachmentIndex++] = depthTextureData->imageView;
-        }
-    }
-
-    VkFramebufferCreateInfo framebufferInfo = {
-        .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
-        .renderPass = renderpassData->renderPass,
-        .attachmentCount = attachmentCount,
-        .pAttachments = attachments,
-        .width = createInfo->width,
-        .height = createInfo->height,
-        .layers = 1,
-    };
-
-    VkFramebuffer vkFramebuffer;
-    if (vkBackends->vkCreateFramebuffer(vkBackends->device, &framebufferInfo, NULL, &vkFramebuffer) != VK_SUCCESS)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to create framebuffer");
-        goto fail_cleanup;
-    }
-
-    framebuffer->framebufferData = vkFramebuffer;
-
-    lvn_free(attachments);
-
-    return Lvn_Result_Success;
-
-fail_cleanup:
-    lvn_free(attachments);
-    return result;
-}
-
-void lvnImplVkDestroyFramebuffer(LvnFramebuffer* framebuffer)
-{
-    LVN_ASSERT(framebuffer, "framebuffer cannot be null");
-
-    const LvnVulkanBackends* vkBackends = (const LvnVulkanBackends*) framebuffer->graphicsctx->implData;
-
-    vkBackends->vkDeviceWaitIdle(vkBackends->device);
-
-    VkFramebuffer vkFramebuffer = (VkFramebuffer) framebuffer->framebufferData;
-
-    vkBackends->vkDestroyFramebuffer(vkBackends->device, vkFramebuffer, NULL);
-    framebuffer->framebufferData = NULL;
-}
 
 LvnResult lvnImplVkCreateShader(const LvnGraphicsContext* graphicsctx, LvnShader* shader, const LvnShaderCreateInfo* createInfo)
 {

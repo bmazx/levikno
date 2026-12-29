@@ -13,8 +13,6 @@ LvnResult         lvnImplVkCreateSurface(const LvnGraphicsContext* graphicsctx, 
 void              lvnImplVkDestroySurface(LvnSurface* surface);
 LvnResult         lvnImplVkCreateSwapchain(const LvnGraphicsContext* graphicsctx, LvnSwapchain* swapchain, const LvnSwapchainCreateInfo* createInfo);
 void              lvnImplVkDestroySwapchain(LvnSwapchain* swapchain);
-LvnResult         lvnImplVkCreateFramebuffer(const LvnGraphicsContext* graphicsctx, LvnFramebuffer* framebuffer, const LvnFramebufferCreateInfo* createInfo);
-void              lvnImplVkDestroyFramebuffer(LvnFramebuffer* framebuffer);
 LvnResult         lvnImplVkCreateShader(const LvnGraphicsContext* graphicsctx, LvnShader* shader, const LvnShaderCreateInfo* createInfo);
 void              lvnImplVkDestroyShader(LvnShader* shader);
 LvnResult         lvnImplVkCreateDescriptorLayout(const LvnGraphicsContext* graphicsctx, LvnDescriptorLayout* descriptorLayout, const LvnDescriptorLayoutCreateInfo* createInfo);

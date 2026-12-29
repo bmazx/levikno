@@ -44,8 +44,6 @@ static LvnResult lvn_setCustomGraphicsContextPfn(LvnGraphicsContext* graphicsctx
     graphicsctx->implDestroySurface = createInfo->gctxFuncs->destroySurface;
     graphicsctx->implCreateSwapchain = createInfo->gctxFuncs->createSwapchain;
     graphicsctx->implDestroySwapchain = createInfo->gctxFuncs->destroySwapchain;
-    graphicsctx->implCreateFramebuffer = createInfo->gctxFuncs->createFramebuffer;
-    graphicsctx->implDestroyFramebuffer = createInfo->gctxFuncs->destroyFramebuffer;
     graphicsctx->implCreateShader = createInfo->gctxFuncs->createShader;
     graphicsctx->implDestroyShader = createInfo->gctxFuncs->destroyShader;
     graphicsctx->implCreateDescriptorLayout = createInfo->gctxFuncs->createDescriptorLayout;
@@ -171,8 +169,6 @@ LvnResult lvnCreateGraphicsContext(struct LvnContext* ctx, LvnGraphicsContext** 
         !gctxPtr->implDestroySurface ||
         !gctxPtr->implCreateSwapchain ||
         !gctxPtr->implDestroySwapchain ||
-        !gctxPtr->implCreateFramebuffer ||
-        !gctxPtr->implDestroyFramebuffer ||
         !gctxPtr->implCreateShader ||
         !gctxPtr->implDestroyShader ||
         !gctxPtr->implCreateDescriptorLayout ||
@@ -374,55 +370,6 @@ void lvnDestroySwapchain(LvnSwapchain* swapchain)
     const LvnGraphicsContext* graphicsctx = swapchain->graphicsctx;
     graphicsctx->implDestroySwapchain(swapchain);
     lvn_free(swapchain);
-}
-
-LvnResult lvnCreateFramebuffer(const LvnGraphicsContext* graphicsctx, LvnFramebuffer** framebuffer, const LvnFramebufferCreateInfo* createInfo)
-{
-    LVN_ASSERT(graphicsctx && framebuffer && createInfo, "graphicsctx, framebuffer, and createInfo cannot be null");
-
-    LvnResult errResult = Lvn_Result_Failure;
-    *framebuffer = NULL;
-
-    *framebuffer = (LvnFramebuffer*) lvn_calloc(sizeof(LvnFramebuffer));
-    if (!*framebuffer)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
-                      "failed to allocate memory for framebuffer at %p",
-                      framebuffer);
-        errResult = Lvn_Result_OutOfMemory;
-        goto fail_cleanup;
-    }
-
-    LvnFramebuffer* framebufferPtr = *framebuffer;
-    framebufferPtr->graphicsctx = graphicsctx;
-
-    LvnResult result = graphicsctx->implCreateFramebuffer(graphicsctx, *framebuffer, createInfo);
-    if (result != Lvn_Result_Success)
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
-                      "failed to create framebuffer at %p",
-                      framebuffer);
-        errResult = result;
-        goto fail_cleanup;
-    }
-
-    return Lvn_Result_Success;
-
-fail_cleanup:
-    if (*framebuffer)
-    {
-        lvn_free(*framebuffer);
-        *framebuffer = NULL;
-    }
-    return errResult;
-}
-
-void lvnDestroyFramebuffer(LvnFramebuffer* framebuffer)
-{
-    if (!framebuffer) { return; }
-    const LvnGraphicsContext* graphicsctx = framebuffer->graphicsctx;
-    graphicsctx->implDestroyFramebuffer(framebuffer);
-    lvn_free(framebuffer);
 }
 
 LvnResult lvnCreateShader(const LvnGraphicsContext* graphicsctx, LvnShader** shader, const LvnShaderCreateInfo* createInfo)

@@ -802,8 +802,6 @@ LvnResult         lvnImplOglCreateSurface(const LvnGraphicsContext* graphicsctx,
 void              lvnImplOglDestroySurface(LvnSurface* surface);
 LvnResult         lvnImplOglCreateSwapchain(const LvnGraphicsContext* graphicsctx, LvnSwapchain* swapchain, const LvnSwapchainCreateInfo* createInfo);
 void              lvnImplOglDestroySwapchain(LvnSwapchain* swapchain);
-LvnResult         lvnImplOglCreateFramebuffer(const LvnGraphicsContext* graphicsctx, LvnFramebuffer* framebuffer, const LvnFramebufferCreateInfo* createInfo);
-void              lvnImplOglDestroyFramebuffer(LvnFramebuffer* framebuffer);
 LvnResult         lvnImplOglCreateShader(const LvnGraphicsContext* graphicsctx, LvnShader* shader, const LvnShaderCreateInfo* createInfo);
 void              lvnImplOglDestroyShader(LvnShader* shader);
 LvnResult         lvnImplOglCreateDescriptorLayout(const LvnGraphicsContext* graphicsctx, LvnDescriptorLayout* descriptorLayout, const LvnDescriptorLayoutCreateInfo* createInfo);

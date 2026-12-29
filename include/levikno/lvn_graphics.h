@@ -378,8 +378,6 @@ typedef LvnResult         (*PFN_lvnCreateSurface)(const LvnGraphicsContext*, Lvn
 typedef void              (*PFN_lvnDestroySurface)(LvnSurface*);
 typedef LvnResult         (*PFN_lvnCreateSwapchain)(const LvnGraphicsContext*, LvnSwapchain*, const LvnSwapchainCreateInfo*);
 typedef void              (*PFN_lvnDestroySwapchain)(LvnSwapchain*);
-typedef LvnResult         (*PFN_lvnCreateFramebuffer)(const LvnGraphicsContext*, LvnFramebuffer*, const LvnFramebufferCreateInfo*);
-typedef void              (*PFN_lvnDestroyFramebuffer)(LvnFramebuffer*);
 typedef LvnResult         (*PFN_lvnCreateShader)(const LvnGraphicsContext*, LvnShader*, const LvnShaderCreateInfo*);
 typedef void              (*PFN_lvnDestroyShader)(LvnShader*);
 typedef LvnResult         (*PFN_lvnCreateDescriptorLayout)(const LvnGraphicsContext*, LvnDescriptorLayout*, const LvnDescriptorLayoutCreateInfo*);
@@ -786,8 +784,6 @@ struct LvnGraphicsContextFunctions
     PFN_lvnDestroySurface                     destroySurface;
     PFN_lvnCreateSwapchain                    createSwapchain;
     PFN_lvnDestroySwapchain                   destroySwapchain;
-    PFN_lvnCreateFramebuffer                  createFramebuffer;
-    PFN_lvnDestroyFramebuffer                 destroyFramebuffer;
     PFN_lvnCreateShader                       createShader;
     PFN_lvnDestroyShader                      destroyShader;
     PFN_lvnCreateDescriptorLayout             createDescriptorLayout;
@@ -866,8 +862,6 @@ LVN_API LvnResult                   lvnCreateSurface(const LvnGraphicsContext* g
 LVN_API void                        lvnDestroySurface(LvnSurface* surface);
 LVN_API LvnResult                   lvnCreateSwapchain(const LvnGraphicsContext* graphicsctx, LvnSwapchain** swapchain, const LvnSwapchainCreateInfo* createInfo);
 LVN_API void                        lvnDestroySwapchain(LvnSwapchain* swapchain);
-LVN_API LvnResult                   lvnCreateFramebuffer(const LvnGraphicsContext* graphicsctx, LvnFramebuffer** framebuffer, const LvnFramebufferCreateInfo* createInfo);
-LVN_API void                        lvnDestroyFramebuffer(LvnFramebuffer* framebuffer);
 LVN_API LvnResult                   lvnCreateShader(const LvnGraphicsContext* graphicsctx, LvnShader** shader, const LvnShaderCreateInfo* createInfo);
 LVN_API void                        lvnDestroyShader(LvnShader* shader);
 LVN_API LvnResult                   lvnCreateDescriptorLayout(const LvnGraphicsContext* graphicsctx, LvnDescriptorLayout** descriptorLayout, const LvnDescriptorLayoutCreateInfo* createInfo);
