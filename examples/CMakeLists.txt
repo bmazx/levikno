@@ -14,13 +14,11 @@ add_subdirectory(thirdparty/glfw)
 set(LVN_EXAMPLE_SRC
     gmathtest.c
     logging.c
-    sandbox.c
+    sandbox.cpp
 )
 
 foreach(LVN_SRC ${LVN_EXAMPLE_SRC})
-    get_filename_component(LVN_SRC_NAME ${LVN_SRC} NAME)
-    string(REPLACE ".c" "" LVN_SRC_NAME ${LVN_SRC_NAME})
-
+    get_filename_component(LVN_SRC_NAME "${LVN_SRC}" NAME_WE)
     add_executable(${LVN_SRC_NAME} ${LVN_SRC})
     target_link_libraries(${LVN_SRC_NAME} PRIVATE levikno lvngraphics glfw)
     target_include_directories(${LVN_SRC_NAME}
@@ -37,9 +35,7 @@ set(LVN_GRAPHICS_EXAMPLE_SRC
 )
 
 foreach(LVN_SRC ${LVN_GRAPHICS_EXAMPLE_SRC})
-    get_filename_component(LVN_SRC_NAME ${LVN_SRC} NAME)
-    string(REPLACE ".cpp" "" LVN_SRC_NAME ${LVN_SRC_NAME})
-
+    get_filename_component(LVN_SRC_NAME "${LVN_SRC}" NAME_WE)
     add_executable(${LVN_SRC_NAME} ${LVN_SRC})
     target_link_libraries(${LVN_SRC_NAME} PRIVATE levikno lvngraphics glfw)
     target_include_directories(${LVN_SRC_NAME}
@@ -55,9 +51,7 @@ set(LVN_AUDIO_EXAMPLE_SRC
 )
 
 foreach(LVN_SRC ${LVN_AUDIO_EXAMPLE_SRC})
-    get_filename_component(LVN_SRC_NAME ${LVN_SRC} NAME)
-    string(REPLACE ".cpp" "" LVN_SRC_NAME ${LVN_SRC_NAME})
-
+    get_filename_component(LVN_SRC_NAME "${LVN_SRC}" NAME_WE)
     add_executable(${LVN_SRC_NAME} ${LVN_SRC})
     target_link_libraries(${LVN_SRC_NAME} PRIVATE levikno lvnaudio)
     target_include_directories(${LVN_SRC_NAME}
