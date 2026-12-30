@@ -185,6 +185,9 @@ void lvn_arrayListDestroy(LvnArrayList* al)
 
 bool lvn_arrayListReserve(LvnArrayList* al, size_t size)
 {
+    LVN_CDS_ASSERT(al, "al cannot be null");
+    LVN_CDS_ASSERT(al->stride != 0, "stride cannot be zero");
+
     if (size <= al->capacity)
         return false;
 
@@ -204,6 +207,7 @@ bool lvn_arrayListReserve(LvnArrayList* al, size_t size)
 void lvn_arrayListAppend(LvnArrayList* al, void* elem)
 {
     LVN_CDS_ASSERT(al && elem, "al and elem cannot be null");
+    LVN_CDS_ASSERT(al->stride != 0, "stride cannot be zero");
 
     if (al->size >= al->capacity)
         lvn_arrayListReserve(al, al->capacity ? al->capacity * LVN_RESIZE_MULTIPLIER : 1);
@@ -217,6 +221,7 @@ void lvn_arrayListAppend(LvnArrayList* al, void* elem)
 void* lvn_arrayListAt(LvnArrayList* al, size_t index)
 {
     LVN_CDS_ASSERT(al, "al cannot be null");
+    LVN_CDS_ASSERT(al->stride != 0, "stride cannot be zero");
     LVN_CDS_ASSERT(index < al->size, "index cannot be greater than size of array list");
 
     return &al->pData[index * al->stride];

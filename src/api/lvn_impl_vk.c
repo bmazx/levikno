@@ -4,8 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define LVN_VK_EXTENSION_COUNT (16)
-
 #if defined(LVN_INCLUDE_WAYLAND) || defined(LVN_INCLUDE_X11)
     #if defined(LVN_INCLUDE_WAYLAND)
         #include <vulkan/vulkan_wayland.h>
@@ -33,6 +31,24 @@
 static const char* s_LvnVkValidationLayers[] =
 {
     "VK_LAYER_KHRONOS_validation",
+};
+
+static const char* s_LvnVkInstanceExtensionNames[] = {
+    [Lvn_VkInstanceExtensionName_VK_EXT_debug_utils]                     = VK_EXT_DEBUG_UTILS_EXTENSION_NAME,
+    [Lvn_VkInstanceExtensionName_VK_KHR_get_physical_device_properties2] = VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME,
+    [Lvn_VkInstanceExtensionName_VK_KHR_surface]                         = VK_KHR_SURFACE_EXTENSION_NAME,
+    [Lvn_VkInstanceExtensionName_VK_EXT_headless_surface]                = VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME,
+    [Lvn_VkInstanceExtensionName_VK_KHR_win32_surface]                   = "VK_KHR_win32_surface",
+    [Lvn_VkInstanceExtensionName_VK_MVK_macos_surface]                   = "VK_MVK_macos_surface",
+    [Lvn_VkInstanceExtensionName_VK_EXT_metal_surface]                   = "VK_EXT_metal_surface",
+    [Lvn_VkInstanceExtensionName_VK_KHR_xlib_surface]                    = "VK_KHR_xlib_surface",
+    [Lvn_VkInstanceExtensionName_VK_KHR_xcb_surface]                     = "VK_KHR_xcb_surface",
+    [Lvn_VkInstanceExtensionName_VK_KHR_wayland_surface]                 = "VK_KHR_wayland_surface",
+};
+
+static const char* s_LvnVkDeviceExtensionNames[] = {
+    [Lvn_VkDeviceExtensionName_VK_KHR_swapchain]         = VK_KHR_SWAPCHAIN_EXTENSION_NAME,
+    [Lvn_VkDeviceExtensionName_VK_KHR_dynamic_rendering] = VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME,
 };
 
 static PFN_vkVoidFunction          lvn_getVulkanCreateSurfaceProcAddr(const LvnVulkanBackends* vkBackends);
@@ -1552,6 +1568,7 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
 
     VkExtensionProperties* extensionProps = NULL;
     VkLayerProperties* availableLayers = NULL;
+    LvnArrayList instanceExtensions = {0};
     LvnArrayList deviceExtensions = {0};
     LvnResult errResult = Lvn_Result_Failure;
 
@@ -1560,6 +1577,17 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
 
     vkBackends->graphicsctx = graphicsctx;
     vkBackends->enableValidationLayers = createInfo->enableGraphicsApiDebugLogging;
+
+    if (!lvn_arrayListCreate(&instanceExtensions, 16, sizeof(char*)))
+    {
+        LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to create instance extensions array list");
+        goto fail_cleanup;
+    }
+    if (!lvn_arrayListCreate(&deviceExtensions, 16, sizeof(char*)))
+    {
+        LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to create device extensions array list");
+        goto fail_cleanup;
+    }
 
     // load vulkan library
     for (uint32_t i = 0; i < LVN_ARRAY_LEN(s_LvnVkLibNames); i++)
@@ -1605,16 +1633,12 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
         !vkBackends->vkEnumerateInstanceLayerProperties ||
         !vkBackends->vkCreateInstance)
     {
-        LVN_LOG_ERROR(graphicsctx->coreLogger,
-                      "[vulkan] failed to load vulkan global level function symbols");
+        LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to load vulkan global level function symbols");
         goto fail_cleanup;
     }
 
     // get vulkan version
     vkBackends->vkEnumerateInstanceVersion(&vkBackends->instanceVersion);
-
-    uint32_t extensionCount = 0;
-    const char* extensionNames[LVN_VK_EXTENSION_COUNT] = {0};
 
     // query vulkan instance exensions
     if (createInfo->presentationModeFlags & Lvn_PresentationModeFlag_Surface)
@@ -1646,6 +1670,8 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
             // surface extension support
             else if (strcmp(extensionProps[i].extensionName, "VK_KHR_surface") == 0)
                 vkBackends->ext.KHR_surface = true;
+            else if (strcmp(extensionProps[i].extensionName, "VK_EXT_headless_surface") == 0)
+                vkBackends->ext.EXT_headless_surface = true;
             else if (strcmp(extensionProps[i].extensionName, "VK_KHR_win32_surface") == 0)
                 vkBackends->ext.KHR_win32_surface = true;
             else if (strcmp(extensionProps[i].extensionName, "VK_MVK_macos_surface") == 0)
@@ -1658,55 +1684,26 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
                 vkBackends->ext.KHR_xcb_surface = true;
             else if (strcmp(extensionProps[i].extensionName, "VK_KHR_wayland_surface") == 0)
                 vkBackends->ext.KHR_wayland_surface = true;
-            else if (strcmp(extensionProps[i].extensionName, "VK_EXT_headless_surface") == 0)
-                vkBackends->ext.EXT_headless_surface = true;
         }
 
         if (vkBackends->ext.KHR_get_physical_device_properties2 && vkBackends->instanceVersion < VK_VERSION_1_1)
-        {
-            LVN_ASSERT(extensionCount < LVN_VK_EXTENSION_COUNT, "extension count exceded");
-            extensionNames[extensionCount++] = "VK_KHR_get_physical_device_properties2";
-        }
+            lvn_arrayListAppend(&instanceExtensions, &s_LvnVkInstanceExtensionNames[Lvn_VkInstanceExtensionName_VK_KHR_get_physical_device_properties2]);
         if (vkBackends->ext.KHR_surface)
-        {
-            LVN_ASSERT(extensionCount < LVN_VK_EXTENSION_COUNT, "extension count exceded");
-            extensionNames[extensionCount++] = "VK_KHR_surface";
-        }
-        if (vkBackends->ext.KHR_win32_surface)
-        {
-            LVN_ASSERT(extensionCount < LVN_VK_EXTENSION_COUNT, "extension count exceded");
-            extensionNames[extensionCount++] = "VK_KHR_win32_surface";
-        }
-        if (vkBackends->ext.MVK_macos_surface)
-        {
-            LVN_ASSERT(extensionCount < LVN_VK_EXTENSION_COUNT, "extension count exceded");
-            extensionNames[extensionCount++] = "VK_MVK_macos_surface";
-        }
-        if (vkBackends->ext.EXT_metal_surface)
-        {
-            LVN_ASSERT(extensionCount < LVN_VK_EXTENSION_COUNT, "extension count exceded");
-            extensionNames[extensionCount++] = "VK_EXT_metal_surface";
-        }
-        if (vkBackends->ext.KHR_xlib_surface)
-        {
-            LVN_ASSERT(extensionCount < LVN_VK_EXTENSION_COUNT, "extension count exceded");
-            extensionNames[extensionCount++] = "VK_KHR_xlib_surface";
-        }
-        if (vkBackends->ext.KHR_xcb_surface)
-        {
-            LVN_ASSERT(extensionCount < LVN_VK_EXTENSION_COUNT, "extension count exceded");
-            extensionNames[extensionCount++] = "VK_KHR_xcb_surface";
-        }
-        if (vkBackends->ext.KHR_wayland_surface)
-        {
-            LVN_ASSERT(extensionCount < LVN_VK_EXTENSION_COUNT, "extension count exceded");
-            extensionNames[extensionCount++] = "VK_KHR_wayland_surface";
-        }
+            lvn_arrayListAppend(&instanceExtensions, &s_LvnVkInstanceExtensionNames[Lvn_VkInstanceExtensionName_VK_KHR_surface]);
         if (vkBackends->ext.EXT_headless_surface)
-        {
-            LVN_ASSERT(extensionCount < LVN_VK_EXTENSION_COUNT, "extension count exceded");
-            extensionNames[extensionCount++] = "VK_EXT_headless_surface";
-        }
+            lvn_arrayListAppend(&instanceExtensions, &s_LvnVkInstanceExtensionNames[Lvn_VkInstanceExtensionName_VK_EXT_headless_surface]);
+        if (vkBackends->ext.KHR_win32_surface)
+            lvn_arrayListAppend(&instanceExtensions, &s_LvnVkInstanceExtensionNames[Lvn_VkInstanceExtensionName_VK_KHR_win32_surface]);
+        if (vkBackends->ext.MVK_macos_surface)
+            lvn_arrayListAppend(&instanceExtensions, &s_LvnVkInstanceExtensionNames[Lvn_VkInstanceExtensionName_VK_MVK_macos_surface]);
+        if (vkBackends->ext.EXT_metal_surface)
+            lvn_arrayListAppend(&instanceExtensions, &s_LvnVkInstanceExtensionNames[Lvn_VkInstanceExtensionName_VK_EXT_metal_surface]);
+        if (vkBackends->ext.KHR_xlib_surface)
+            lvn_arrayListAppend(&instanceExtensions, &s_LvnVkInstanceExtensionNames[Lvn_VkInstanceExtensionName_VK_KHR_xlib_surface]);
+        if (vkBackends->ext.KHR_xcb_surface)
+            lvn_arrayListAppend(&instanceExtensions, &s_LvnVkInstanceExtensionNames[Lvn_VkInstanceExtensionName_VK_KHR_xcb_surface]);
+        if (vkBackends->ext.KHR_wayland_surface)
+            lvn_arrayListAppend(&instanceExtensions, &s_LvnVkInstanceExtensionNames[Lvn_VkInstanceExtensionName_VK_KHR_wayland_surface]);
     }
 
     // check validation layer support
@@ -1739,10 +1736,7 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
 
         // add validation message callback extension
         if (layerSupport)
-        {
-            LVN_ASSERT(extensionCount < LVN_VK_EXTENSION_COUNT, "extension count exceded");
-            extensionNames[extensionCount++] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
-        }
+            lvn_arrayListAppend(&instanceExtensions, &s_LvnVkInstanceExtensionNames[Lvn_VkInstanceExtensionName_VK_EXT_debug_utils]);
 
     }
 
@@ -1773,8 +1767,8 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     VkInstanceCreateInfo vkCreateInfo = {
         .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
         .pApplicationInfo = &appInfo,
-        .enabledExtensionCount = extensionCount,
-        .ppEnabledExtensionNames = extensionNames,
+        .enabledExtensionCount = instanceExtensions.size,
+        .ppEnabledExtensionNames = (const char* const*) instanceExtensions.pData,
     };
 
     if (vkBackends->enableValidationLayers)
@@ -1930,23 +1924,16 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     }
 
     // get default physical device
-    if (!lvn_arrayListCreate(&deviceExtensions, 2, sizeof(char*)))
-    {
-        LVN_LOG_ERROR(graphicsctx->coreLogger, "[vulkan] failed to create array list for device extensions");
-        goto fail_cleanup;
-    }
-
-    const char* swapchainExtension = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
-    lvn_arrayListAppend(&deviceExtensions, &swapchainExtension);
+    lvn_arrayListAppend(&deviceExtensions, &s_LvnVkDeviceExtensionNames[Lvn_VkDeviceExtensionName_VK_KHR_swapchain]);
 
     bool requirePresent = (graphicsctx->presentModeFlags & Lvn_PresentationModeFlag_Surface);
-    LvnResult result = Lvn_Result_Failure;
 
+    LvnResult result;
     vkBackends->physicalDevice =
         lvn_getBestPhysicalDevice(
             vkBackends,
             vkBackends->surface,
-            requirePresent ? &swapchainExtension : NULL,
+            requirePresent ? &s_LvnVkDeviceExtensionNames[Lvn_VkDeviceExtensionName_VK_KHR_swapchain] : NULL,
             requirePresent ? 1 : 0,
             &result);
 
@@ -2011,9 +1998,10 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
         if (!supportsVulkan13)
         {
             // for (vulkan 1.2 and below) check if dynamic rendering extension available
-            const char* dynamicRenderingExtension = VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME;
-            if (lvn_checkDeviceExtensionSupport(vkBackends, vkBackends->physicalDevice, &dynamicRenderingExtension, 1, NULL))
-                lvn_arrayListAppend(&deviceExtensions, &dynamicRenderingExtension);
+            if (lvn_checkDeviceExtensionSupport(vkBackends, vkBackends->physicalDevice, &s_LvnVkDeviceExtensionNames[Lvn_VkDeviceExtensionName_VK_KHR_dynamic_rendering], 1, NULL))
+            {
+                lvn_arrayListAppend(&deviceExtensions, &s_LvnVkDeviceExtensionNames[Lvn_VkDeviceExtensionName_VK_KHR_dynamic_rendering]);
+            }
             else
             {
                 // dynamic rendering not supported
@@ -2413,6 +2401,7 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     graphicsctx->implRenderSubmit = lvnImplVkRenderSubmit;
     graphicsctx->implRenderPresent = lvnImplVkRenderPresent;
 
+    lvn_arrayListDestroy(&instanceExtensions);
     lvn_arrayListDestroy(&deviceExtensions);
     lvn_free(extensionProps);
     lvn_free(availableLayers);
@@ -2420,6 +2409,7 @@ LvnResult lvnImplVkInit(LvnGraphicsContext* graphicsctx, const LvnGraphicsContex
     return Lvn_Result_Success;
 
 fail_cleanup:
+    lvn_arrayListDestroy(&instanceExtensions);
     lvn_arrayListDestroy(&deviceExtensions);
     lvn_free(extensionProps);
     lvn_free(availableLayers);

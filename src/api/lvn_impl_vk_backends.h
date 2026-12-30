@@ -7,6 +7,26 @@
 #include <vulkan/vulkan.h>
 #include <vk_mem_alloc.h>
 
+typedef enum LvnVkInstanceExtensionNames
+{
+    Lvn_VkInstanceExtensionName_VK_EXT_debug_utils = 0,
+    Lvn_VkInstanceExtensionName_VK_KHR_get_physical_device_properties2,
+    Lvn_VkInstanceExtensionName_VK_KHR_surface,
+    Lvn_VkInstanceExtensionName_VK_EXT_headless_surface,
+    Lvn_VkInstanceExtensionName_VK_KHR_win32_surface,
+    Lvn_VkInstanceExtensionName_VK_MVK_macos_surface,
+    Lvn_VkInstanceExtensionName_VK_EXT_metal_surface,
+    Lvn_VkInstanceExtensionName_VK_KHR_xlib_surface,
+    Lvn_VkInstanceExtensionName_VK_KHR_xcb_surface,
+    Lvn_VkInstanceExtensionName_VK_KHR_wayland_surface,
+} LvnVkInstanceExtensionNames;
+
+typedef enum LvnVkDeviceExtensionNames
+{
+    Lvn_VkDeviceExtensionName_VK_KHR_swapchain = 0,
+    Lvn_VkDeviceExtensionName_VK_KHR_dynamic_rendering,
+} LvnVkDeviceExtensionNames;
+
 typedef struct LvnVkQueueFamilyIndices
 {
     uint32_t    graphicsIndex;
